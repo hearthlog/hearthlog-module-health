@@ -95,7 +95,6 @@
             <header class="bh">
                 <div class="ttl">
                     <p class="over">{dayTitle(today, today)}{latestDate === today ? " · weighed" : ""}</p>
-                    <h1>Body</h1>
                 </div>
                 {#if tenant.features.has("calories")}<a class="btn" href={contextualHref("/bmi/goal")}>Goal and pace</a>{/if}
             </header>
@@ -226,10 +225,9 @@
 
 <style>
     .body { display: flex; flex-direction: column; gap: var(--stor-section-gap); padding-bottom: 24px; }
-    .bh { display: flex; align-items: flex-end; gap: 16px; }
+    .bh { display: flex; align-items: center; gap: 12px; }
     .ttl { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
     .over { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--stor-muted-text); }
-    h1 { font-family: var(--stor-font-serif); font-size: 30px; font-weight: 500; line-height: 1.15; color: var(--stor-ink); }
     .h { font-size: 15px; font-weight: 650; color: var(--stor-ink); }
     .btn { display: inline-flex; height: 40px; align-items: center; padding: 0 14px; border-radius: 12px; font-size: 14px; font-weight: 600; color: var(--stor-ink); background: var(--stor-surface-raised); box-shadow: var(--stor-elevation-2); text-decoration: none; }
     .btn:hover { background: var(--stor-surface-hover); }
@@ -271,7 +269,6 @@
     .mob { display: inline-flex; width: 100%; height: 48px; align-items: center; justify-content: center; border-radius: 14px; font-size: 15px; font-weight: 600; color: var(--stor-action-text, #fff); background: var(--stor-action); }
     @media (max-width: 1100px) { .top, .bottom { grid-template-columns: minmax(0, 1fr); } }
     @media (max-width: 767px) {
-        h1 { font-size: 24px; }
         .readout { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; }
         .cell + .cell { border-left: 0; }
         .lead { grid-column: 1 / -1; }

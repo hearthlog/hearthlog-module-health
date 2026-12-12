@@ -2,7 +2,6 @@
 
 @layer components {
     .stor-raised { background: var(--stor-surface-raised); box-shadow: var(--stor-elevation-2); }
-    .stor-health-header { padding: 16px 12px 0; }
     /* Health domains: Eat, Move and Body each own one chart-family colour. Tints are mixed
        where they are used, so they follow the surface they sit on in light and dark. */
     .stor-tone-eat { --tone: var(--stor-health-eat); }
@@ -10,10 +9,6 @@
     .stor-tone-body { --tone: var(--stor-health-body); }
     /* A library row whose detail is open beside the table. */
     .stor-row-selected { background: var(--stor-surface-muted); }
-}
-
-@media (max-width: 639px) {
-    .stor-health-header { padding: 8px 10px 0; }
 }
 
 /* Health days: from lg the page fits the screen, the days sit side by side and each scrolls itself, and
