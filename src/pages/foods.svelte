@@ -27,7 +27,6 @@
     import { EmptyState } from "@hearthlog/sdk/ui";
     import HealthPageHeader from "../components/health/HealthPageHeader.svelte";
     import FoodDetail from "../components/calories/FoodDetail.svelte";
-    import HealthHead from "../components/health/HealthHead.svelte";
     import FoodLibraryTable from "../components/calories/FoodLibraryTable.svelte";
     import { Button } from "@hearthlog/sdk/ui";
     import { Checkbox } from "@hearthlog/sdk/ui";
@@ -582,16 +581,15 @@
 <PageDataStatus resource={resource} />
 
 <div class="stor-refined w-full">
-    <HealthPageHeader active="foods" />
+    <HealthPageHeader active="foods">
+        {#snippet action()}
+            <CommandOnly>
+                <Button class="max-lg:hidden" onclick={() => startCreate()} disabled={saving}><IconPlus class="h-4 w-4" /> Add food</Button>
+            </CommandOnly>
+        {/snippet}
+    </HealthPageHeader>
 
     <div class="stor-page p-2.5 sm:p-3">
-        <div class="max-md:hidden"><HealthHead title="Food library">
-            {#snippet action()}
-                <CommandOnly>
-                    <Button onclick={() => startCreate()} disabled={saving}><IconPlus class="h-4 w-4" /> Add food</Button>
-                </CommandOnly>
-            {/snippet}
-        </HealthHead></div>
 
         <CollectionToolbar count={foodsLoaded && !phone.current ? matchCount : null} noun="food" clearVisible={filtersActive} onClear={() => setFilters('', false, 'push')}>
         <div class="flex min-w-[min(100%,18rem)] flex-1 items-center gap-2"><div class="min-w-0 flex-1">

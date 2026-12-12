@@ -2,7 +2,8 @@
     import { executeLocalCommand } from "@hearthlog/sdk/data";
     import type { AddWeightlogEvent, RemoveWeightlogEvent } from "@hearthlog/sdk/data";
     import { appClock, contextualHref, notify, providePageResource, refreshPageData, tenant } from "@hearthlog/sdk/runtime";
-    import { CommandDrawer, DataPlaceholder, MobilePageAction, PageDataStatus } from "@hearthlog/sdk/ui";
+    import { Button, CommandDrawer, DataPlaceholder, MobilePageAction, PageDataStatus } from "@hearthlog/sdk/ui";
+    import { goto } from "$app/navigation";
     import { formatFixed, formatNumber } from "@hearthlog/sdk/format";
     import HealthPageHeader from "../components/health/HealthPageHeader.svelte";
     import WeightChart from "../components/health/WeightChart.svelte";
@@ -89,7 +90,9 @@
 <input id="weight" type="hidden" value={latest ? Number(latest.weight) : ""} />
 
 <div class="stor-refined w-full overflow-x-hidden">
-    <HealthPageHeader active="body" />
+    <HealthPageHeader active="body">
+        {#snippet action()}{#if tenant.features.has("calories")}<Button variant="secondary" onclick={() => goto(contextualHref("/bmi/goal"))}>Goal and pace</Button>{/if}{/snippet}
+    </HealthPageHeader>
     <div class="stor-page p-2.5 sm:p-3">
         <div class="body">
             <header class="bh">
@@ -226,6 +229,8 @@
 <style>
     .body { display: flex; flex-direction: column; gap: var(--stor-section-gap); padding-bottom: 24px; }
     .bh { display: flex; align-items: center; gap: 12px; }
+    /* From 768px "Goal and pace" is in the page header. */
+    @media (min-width: 768px) { .bh { display: none; } }
     .ttl { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
     .over { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--stor-muted-text); }
     .h { font-size: 15px; font-weight: 650; color: var(--stor-ink); }

@@ -48,10 +48,10 @@
 </script>
 
 <div class="stor-days w-full">
-    <HealthPageHeader {active} />
+    <HealthPageHeader {active} {action} />
     <div class="stor-days-body stor-page p-2.5 sm:p-3">
         <!-- Below lg the page scrolls the day and the strip stays at the top, so the day in view is always named. -->
-        <div class="stor-days-strip" data-days-strip><HealthDayHeader {date} {today} {week} {targets} {sources} {onNavigate} {shift} {action} /></div>
+        <div class="stor-days-strip" data-days-strip><HealthDayHeader {date} {today} {week} {targets} {sources} {onNavigate} {shift} /></div>
         <div class="stor-days-layout" style:--days-main={main}>
             <div class="stor-days-list">{@render list()}</div>
             <aside class="stor-days-aside" aria-label="This week">{@render aside()}</aside>
