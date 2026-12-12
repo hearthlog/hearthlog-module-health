@@ -147,6 +147,7 @@
       {
         "id": "foods",
         "label": "Food library",
+        "shortLabel": "Foods",
         "href": "/calories/foods",
         "feature": "calories"
       },
