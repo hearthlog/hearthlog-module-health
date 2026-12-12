@@ -9,6 +9,7 @@
     import IconLeft from "~icons/mdi/chevron-left";
     import IconRight from "~icons/mdi/chevron-right";
     import HealthPageHeader from "../components/health/HealthPageHeader.svelte";
+    import HealthPeriod from "../components/health/HealthPeriod.svelte";
     import { shiftLocalDate } from "../calories/logic.js";
     import { minutesClock, monthTitle, shortDate, weekdayDate } from "../health/format.js";
     import type { TrendsPageData } from "./trends.js";
@@ -127,7 +128,9 @@
 <PageDataStatus {resource} />
 
 <div class="stor-refined w-full overflow-x-hidden">
-    <HealthPageHeader active="trends" />
+    <HealthPageHeader active="trends">
+        {#snippet period()}<HealthPeriod title={monthTitle(data.month)} unit="month" onStep={goMonth} nextDisabled={data.month >= data.today.slice(0, 7)} />{/snippet}
+    </HealthPageHeader>
     <div class="stor-page p-2.5 sm:p-3">
         <div class="trends">
             <header class="th">
@@ -258,6 +261,8 @@
 <style>
     .trends { display: flex; flex-direction: column; gap: var(--stor-section-gap); padding-bottom: 24px; }
     .th { display: flex; align-items: flex-end; gap: 16px; }
+    /* From 768px the month and its arrows are in the page header. */
+    @media (min-width: 768px) { .th { display: none; } }
     .ttl { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
     .over { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--stor-muted-text); }
     h1 { font-family: var(--stor-font-serif); font-size: 30px; font-weight: 500; line-height: 1.15; color: var(--stor-ink); }

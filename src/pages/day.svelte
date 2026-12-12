@@ -9,6 +9,8 @@
     import IconRight from "~icons/mdi/chevron-right";
     import IconPlus from "~icons/mdi/plus";
     import HealthPageHeader from "../components/health/HealthPageHeader.svelte";
+    import HealthPeriod from "../components/health/HealthPeriod.svelte";
+    import { Button } from "@hearthlog/sdk/ui";
     import WeekStrip from "../components/day/WeekStrip.svelte";
     import BudgetCard from "../components/day/BudgetCard.svelte";
     import DiaryTable from "../components/day/DiaryTable.svelte";
@@ -86,8 +88,16 @@
 
 <PageDataStatus {resource} />
 
+{#snippet dayActions()}
+    {#if data.sources.body}<Button variant="secondary" shortcut="W" onclick={() => (weighOpen = true)}>Weigh in</Button>{/if}
+    {#if data.sources.meals}<Button class="max-lg:hidden" shortcut="F" onclick={() => openLog()}><IconPlus class="h-4 w-4" /> Log food</Button>{/if}
+{/snippet}
+
 <div class="stor-refined w-full overflow-x-hidden">
-    <HealthPageHeader active="day" />
+    <HealthPageHeader active="day">
+        {#snippet period()}<HealthPeriod title={dayTitle(date, today)} unit="day" onStep={(step) => goToDay(shiftDay(date, step))} showToday={!isToday} onToday={() => goToDay(today)} />{/snippet}
+        {#snippet action()}{@render dayActions()}{/snippet}
+    </HealthPageHeader>
     <div class="stor-page p-2.5 sm:p-3">
         <div class="day">
             <header class="dh">
@@ -187,6 +197,8 @@
 <style>
     .day { display: flex; flex-direction: column; gap: var(--stor-section-gap); padding-bottom: 24px; }
     .dh { display: flex; align-items: center; gap: 16px; }
+    /* From 768px the day and its actions are in the page header, like Finance's month. */
+    @media (min-width: 768px) { .dh { display: none; } }
     .nav { display: flex; align-items: center; gap: 4px; }
     .sq { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 10px; color: var(--stor-ink); box-shadow: var(--stor-elevation-2); background: var(--stor-surface-raised); }
     .sq:hover { background: var(--stor-surface-hover); }

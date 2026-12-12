@@ -1331,7 +1331,7 @@
 >
     {#snippet action()}
         <CommandOnly>
-            <Button onclick={() => startCreateEntry()} disabled={savingEntry}>
+            <Button class="max-lg:hidden" onclick={() => startCreateEntry()} disabled={savingEntry}>
                 <IconPlus class="h-4 w-4" />
                 Log food
             </Button>
