@@ -5,9 +5,10 @@
 
 import type { EntityDefinition } from '@hearthlog/sdk/entities';
 
-export const ENTITY_DEFINITIONS: EntityDefinition[] = [
+export const ENTITY_DEFINITIONS: Array<EntityDefinition & { refreshKeys: string[] }> = [
     {
         name: "calorie_entry",
+        refreshKeys: ["app:calories"],
         feature: "calories",
         displayName: "Calorie Entry",
         table: "calorie_entries",
@@ -78,6 +79,7 @@ export const ENTITY_DEFINITIONS: EntityDefinition[] = [
     },
     {
         name: "meal_slot",
+        refreshKeys: ["app:calories"],
         feature: "calories",
         displayName: "Meal Slot",
         table: "meal_slots",
@@ -110,6 +112,7 @@ export const ENTITY_DEFINITIONS: EntityDefinition[] = [
     },
     {
         name: "food_item",
+        refreshKeys: ["app:foods"],
         feature: "calories",
         displayName: "Food Item",
         table: "food_items",
@@ -234,6 +237,7 @@ export const ENTITY_DEFINITIONS: EntityDefinition[] = [
     },
     {
         name: "nutrition_goal",
+        refreshKeys: ["app:calories"],
         feature: "calories",
         displayName: "Nutrition Goal",
         table: "nutrition_goals",
@@ -345,6 +349,7 @@ export const ENTITY_DEFINITIONS: EntityDefinition[] = [
     },
     {
         name: "activity_entry",
+        refreshKeys: ["app:activities"],
         feature: "activities",
         displayName: "Activity Entry",
         table: "activity_entries",
@@ -432,6 +437,7 @@ export const ENTITY_DEFINITIONS: EntityDefinition[] = [
     },
     {
         name: "activity_goal",
+        refreshKeys: ["app:activities"],
         feature: "activities",
         displayName: "Activity Goal",
         table: "activity_goals",
@@ -465,6 +471,7 @@ export const ENTITY_DEFINITIONS: EntityDefinition[] = [
     },
     {
         name: "weightlog",
+        refreshKeys: ["app:weight-logs"],
         feature: "bmi",
         table: "weight_logs",
         summary: { noun: 'Weight', key: 'weight', unit: ' kg' },
