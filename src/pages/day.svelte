@@ -27,7 +27,9 @@
     // The last day stays on screen while the next one loads, so stepping days never flashes the page.
     const kept = keepPageData(() => resource);
     providePageResource(() => kept.display);
-    const data = $derived(kept.data as HealthPageData);
+    // A newly published diary belongs to the requested day, even while
+    // keepPageData still holds yesterday's complete view.
+    const data = $derived((resource.data.diary ? resource.data : kept.data) as HealthPageData);
     const view = $derived(data.view);
 
     const now = $derived(appClock.now());
@@ -120,15 +122,16 @@
                 <WeekStrip week={view.week} selected={date} {today} />
             {/if}
 
-            {#if !view}
+            {#if !view && !data.diary}
                 <DataPlaceholder rows={8} label="Loading the day" />
             {:else}
                 <div class="grid">
                     <div class="main">
                         {#if data.sources.meals}
-                            <BudgetCard {view} {today} />
+                            {#if view}<BudgetCard {view} {today} />
+                            {:else}<DataPlaceholder rows={2} label="Loading the budget" />{/if}
                             <section class="stor-panel diary" aria-label="Food diary">
-                                <DiaryTable {date} {today} meals={view.meals} next={view.next} onLog={(meal, term) => openLog(meal, term)} />
+                                <DiaryTable {date} {today} meals={data.diary ?? []} next={view?.next ?? null} onLog={(meal, term) => openLog(meal, term)} />
                             </section>
                         {/if}
                     </div>
@@ -151,7 +154,7 @@
                                 {/if}
                             </a>
                         {/if}
-                        {#if view.steps}
+                        {#if view?.steps}
                             <a class="stor-panel card link" href={contextualHref("/activities")}>
                                 <p class="over">Steps</p>
                                 <p class="big">{formatNumber(view.steps.steps)}{#if view.budget.steps > 0}<small>+{formatNumber(view.budget.steps)} kcal</small>{/if}</p>

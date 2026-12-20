@@ -12,6 +12,7 @@ export interface HealthPageData {
     today: string;
     sources: HealthSources;
     mealSlots: StoredMealSlot[];
+    diary: DayView['meals'] | null;
     view: DayView | null;
 }
 
@@ -25,15 +26,18 @@ export const load = (event: ModuleLoadEvent) => {
         today: toLocalDateString(),
         sources,
         mealSlots: [],
+        diary: null,
         view: null,
     };
-    return deferPage(event, initial, async (): Promise<HealthPageData> => {
+    return deferPage<HealthPageData>(event, initial, async (publish): Promise<HealthPageData> => {
         const today = toLocalDateString(await appClock.ready());
         const selectedDate = parseSelectedDate(event.url.searchParams.get('date'), today);
         return queryDatabase(async (repositories) => {
             const mealSlots = sources.meals ? await repositories.calories.getMealSlots() : [];
-            const view = await loadDayView(repositories, sources, mealSlots, selectedDate);
-            return { selectedDate, today, sources, mealSlots, view };
+            const base = { selectedDate, today, sources, mealSlots };
+            const view = await loadDayView(repositories, sources, mealSlots, selectedDate,
+                diary => publish({ ...base, diary }, 'diary'));
+            return { ...base, diary: view.meals, view };
         });
     });
 };

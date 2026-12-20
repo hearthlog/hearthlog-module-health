@@ -7,7 +7,7 @@ import { nutritionSources, type NutritionPageData } from '../calories/page-data.
 import type { ModuleLoadEvent } from "@hearthlog/sdk/runtime";
 
 export const load = (event: ModuleLoadEvent) => {
-    event.depends('app:calories');
+    event.depends('app:calories', 'app:foods');
     if (isFeatureEnabled('activities')) event.depends('app:activities');
     if (isFeatureEnabled('bmi')) event.depends('app:weight-logs');
     const sources = nutritionSources(tenant.features);

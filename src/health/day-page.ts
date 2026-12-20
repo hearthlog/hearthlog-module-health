@@ -53,18 +53,20 @@ export async function loadDayView(
     sources: HealthSources,
     storedSlots: StoredMealSlot[],
     date: string,
+    onDiary?: (meals: DiaryMeal[]) => void,
 ): Promise<DayView> {
     const week = weekOf(date);
     const slots = effectiveMealSlots(storedSlots);
-    const [entries, goal, budgets, activity, stepsGoal, latest] = await Promise.all([
-        sources.meals ? repositories.calories.getCalorieEntriesForDate(date) : [],
+    const entries = sources.meals ? await repositories.calories.getCalorieEntriesForDate(date) : [];
+    const meals = diaryMeals(slots, entries);
+    if (sources.meals) onDiary?.(meals);
+    const [goal, budgets, activity, stepsGoal, latest] = await Promise.all([
         sources.meals ? repositories.calories.getLatestNutritionGoal(date) : null,
         sources.meals ? repositories.calories.getDailyBudgets(week[0], week[6]) : [],
         sources.activity ? repositories.activities.getActivityTrend(week[0], week[6]) : null,
         sources.activity ? repositories.activities.getLatestActivityGoal(date) : null,
         sources.body ? repositories.weightLogs.getLatestWeightLog(date) : null,
     ]);
-    const meals = diaryMeals(slots, entries);
     const stepsKcal = new Map(activity?.days.map((day) => [day.date, day.activeCalories]) ?? []);
     const today = activity?.days.find((day) => day.date === date);
     const goalCalories = Number(goal?.calories_target ?? 0);
