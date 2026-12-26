@@ -3,7 +3,7 @@ import type { CalorieEntry, FoodItem } from '@hearthlog/sdk/data';
 
 vi.mock('@hearthlog/sdk/runtime', () => ({ notify: {}, refreshPageData: vi.fn() }));
 
-import { draftFromFood, foodPortions, lastPortion, portionText } from './entries.js';
+import { draftFromFood, foodPortions, inPortion, lastPortion, portionText, stepAmount } from './entries.js';
 
 const bread = { id: 'b', name: 'Chléb', calories_per_100g: 240, default_serving_g: 50, serving_label: 'krajíc', source_provider: 'manual', source_servings_json: '[]' } as FoodItem;
 const last = (portion_label: string, quantity_g: number) => ({ portion_label, quantity_g }) as CalorieEntry;
@@ -30,5 +30,18 @@ describe('portions', () => {
 
     it('keeps the count when a piece weighs something else by now', () => {
         expect(lastPortion(bread, last('1 × krajíc', 36))).toEqual({ amount: 1, choice: slice });
+    });
+
+    it('steps pieces by one with a half below, and grams by tens', () => {
+        const piece = { label: 'kus', grams: 43 };
+        const g = { label: 'g', grams: 1 };
+        expect([stepAmount(1, piece, 1), stepAmount(1, piece, -1), stepAmount(0.5, piece, 1), stepAmount(1.5, piece, -1), stepAmount(0.25, piece, -1)]).toEqual([2, 0.5, 1, 1, 0.25]);
+        expect([stepAmount(145, g, 1), stepAmount(145, g, -1), stepAmount(150, g, 1), stepAmount(10, g, -1)]).toEqual([150, 140, 160, 5]);
+    });
+
+    it('keeps the weight when the portion changes', () => {
+        expect(inPortion(86, { label: 'kus', grams: 43 })).toBe(2);
+        expect(inPortion(10, { label: 'kus', grams: 43 })).toBe(0.5);
+        expect(inPortion(64.5, { label: 'g', grams: 1 })).toBe(65);
     });
 });
