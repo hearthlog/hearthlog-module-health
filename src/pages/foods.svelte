@@ -26,7 +26,7 @@
     import { MobilePageAction } from "@hearthlog/sdk/ui";
     import { EmptyState } from "@hearthlog/sdk/ui";
     import HealthPageHeader from "../components/health/HealthPageHeader.svelte";
-    import HealthHead from "../components/health/HealthHead.svelte";
+    import FoodDetail from "../components/calories/FoodDetail.svelte";
     import FoodLibraryTable from "../components/calories/FoodLibraryTable.svelte";
     import { Button } from "@hearthlog/sdk/ui";
     import { Checkbox } from "@hearthlog/sdk/ui";
@@ -104,6 +104,8 @@
 
     // SQLite filters, sorts and pages the library; the page on screen stays until the next one arrives.
     let foods = $state.raw<FoodItem[]>([]);
+    /** The food whose detail sits beside the table. */
+    let selectedFood = $state<FoodItem | null>(null);
     let matchCount = $state(0);
     let foodsLoaded = $state(false);
     const pageCount = $derived(Math.max(1, Math.ceil(matchCount / pageSize)));
@@ -579,16 +581,15 @@
 <PageDataStatus resource={resource} />
 
 <div class="stor-refined w-full">
-    <HealthPageHeader active="foods" />
+    <HealthPageHeader active="foods">
+        {#snippet action()}
+            <CommandOnly>
+                <Button class="max-lg:hidden" onclick={() => startCreate()} disabled={saving}><IconPlus class="h-4 w-4" /> Add food</Button>
+            </CommandOnly>
+        {/snippet}
+    </HealthPageHeader>
 
     <div class="stor-page p-2.5 sm:p-3">
-        <div class="max-md:hidden"><HealthHead title="Food library">
-            {#snippet action()}
-                <CommandOnly>
-                    <Button onclick={() => startCreate()} disabled={saving}><IconPlus class="h-4 w-4" /> Add food</Button>
-                </CommandOnly>
-            {/snippet}
-        </HealthHead></div>
 
         <CollectionToolbar count={foodsLoaded && !phone.current ? matchCount : null} noun="food" clearVisible={filtersActive} onClear={() => setFilters('', false, 'push')}>
         <div class="flex min-w-[min(100%,18rem)] flex-1 items-center gap-2"><div class="min-w-0 flex-1">
@@ -644,6 +645,7 @@
                     </CommandOnly>
                 </EmptyState>
             {:else}
+                <div class="lib" class:open={selectedFood !== null}>
                 <FoodLibraryTable
                     {foods}
                     total={matchCount}
@@ -657,11 +659,17 @@
                     onFavorite={(food) => void toggleFavorite(food)}
                     onEdit={startEdit}
                     onDelete={(food) => (deleteId = food.id)}
+                    onSelect={(food) => (selectedFood = food)}
+                    selectedId={selectedFood?.id ?? null}
                 >
                     {#snippet empty()}
                         <EmptyState surface={false} title="No foods found" description="Try another name or brand." icon={IconFoodApple} />
                     {/snippet}
                 </FoodLibraryTable>
+                {#if selectedFood}
+                    <FoodDetail food={selectedFood} onEdit={startEdit} onSelect={(food) => (selectedFood = food)} onClose={() => (selectedFood = null)} />
+                {/if}
+                </div>
             {/if}
 
             {#if search.trim().length >= 2}
@@ -743,7 +751,7 @@
 >
     <form id={drawerFormId0} class="space-y-4" onsubmit={saveFood}>
         {#if pendingManualEan && !editingId}
-            <div class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
+            <div class="rounded-xl bg-amber-50 px-3 py-2.5">
                 <p class="text-xs font-semibold uppercase tracking-wide text-amber-800">Unmatched barcode</p>
                 <p class="mt-1 text-sm tabular-nums text-[var(--stor-muted-text)]">{pendingManualEan}</p>
                 <p class="mt-1 text-xs text-[var(--stor-muted-text)]">This code will be saved with the food for future offline scans.</p>
@@ -860,3 +868,9 @@
     onConfirm={removeFood}
     onCancel={() => deleteId = null}
 />
+
+<style>
+    /* The detail joins the table as a column from xl; below that it follows the table. */
+    .lib { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--stor-section-gap); align-items: start; }
+    @media (min-width: 1280px) { .lib.open { grid-template-columns: minmax(0, 1fr) 380px; } }
+</style>
