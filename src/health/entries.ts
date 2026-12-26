@@ -39,6 +39,18 @@ export function portionText(amount: number, choice: PortionChoice): string {
     return choice.label === 'g' ? `${formatNumber(rounded)} g` : `${formatNumber(rounded, 2)} × ${choice.label}`;
 }
 
+/** One step more or less: whole pieces with a half below one, tens of grams. */
+export function stepAmount(amount: number, choice: PortionChoice, way: 1 | -1): number {
+    if (choice.label === 'g') return Math.max(5, way > 0 ? (Math.floor(amount / 10) + 1) * 10 : (Math.ceil(amount / 10) - 1) * 10);
+    if (way > 0) return amount < 1 ? 1 : amount + 1;
+    return amount > 1 ? Math.max(1, amount - 1) : Math.min(amount, 0.5);
+}
+
+/** A weight counted in another portion, to the nearest half; grams keep it as it is. */
+export function inPortion(grams: number, choice: PortionChoice): number {
+    return choice.label === 'g' ? Math.max(1, Math.round(grams)) : Math.max(0.5, Math.round((grams / choice.grams) * 2) / 2);
+}
+
 /** What a logged entry carries before it gets an id. */
 export interface EntryDraft {
     name: string;

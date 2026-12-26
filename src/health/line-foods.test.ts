@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CalorieEntry } from '@hearthlog/sdk/data';
 import type { FoodMatch } from '../data/log.js';
-import { foodOptions, type TermFoods } from './line-foods.js';
+import { foodOptions, withAmount, type TermFoods } from './line-foods.js';
 import { parseQuickEntry } from './quick-entry.js';
 
 // The runtime barrel imports the shell's components; reading a line needs none of it.
@@ -27,6 +27,12 @@ describe('foodOptions', () => {
         expect(read('2 šunka', { foods: [ham], lasts: [last('ham', 45, '45 g')] })).toEqual(['Šunka | 90 g | 180']);
     });
 
+    it('takes an amount set by hand in any portion', () => {
+        const [option] = foodOptions(parseQuickEntry('2 rohlíky'), { foods: [roll], named: [], lasts: [] });
+        expect(withAmount(option, 3, option.measured!.choice).draft).toMatchObject({ portionLabel: '3 × piece', calories: 258 });
+        expect(withAmount(option, 50, { label: 'g', grams: 1 }).draft).toMatchObject({ portionLabel: '50 g', calories: 100 });
+    });
+
     it('turns kcal of a known food into its weight', () => {
         expect(read('šunka 90 kcal', { foods: [ham] })[0]).toBe('Šunka | 45 g | 90');
     });
@@ -38,6 +44,7 @@ describe('foodOptions', () => {
     it('logs a number with a name when no food fits', () => {
         expect(read('canteen 650')).toEqual(['Canteen | - | 650']);
         expect(read('canteen 650', { named: [named('Canteen', 600)] })).toEqual(['Canteen | - | 650']);
+        expect(read('canteen 650', { named: [named('Canteen soup', 600, 1)] })).toEqual(['Canteen soup | - | 650', 'Canteen | - | 650']);
         expect(read('canteen', { named: [named('Canteen', 600)] })).toEqual(['Canteen | - | 600']);
         expect(read('canteen')).toEqual([]);
     });

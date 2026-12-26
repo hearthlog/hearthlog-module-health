@@ -9,8 +9,14 @@ import type { CalorieEntry, FoodItem } from '@hearthlog/sdk/data';
 import { queryDatabase } from '@hearthlog/sdk/data';
 import type { ExternalFoodImport } from '../calories/external-food.js';
 import type { FoodMatches, MatchCloseness } from '../data/log.js';
-import { draftFromEntry, draftFromFood, foodPortions, lastPortion, type EntryDraft } from './entries.js';
+import { draftFromEntry, draftFromFood, foodPortions, lastPortion, type EntryDraft, type PortionChoice } from './entries.js';
 import { quickCalories, quickPortion, searchStems, type QuickEntry } from './quick-entry.js';
+
+export interface MeasuredFood {
+    food: FoodItem;
+    amount: number;
+    choice: PortionChoice;
+}
 
 export interface FoodOption {
     /** `food:<id>`, `entry:<name>` or `number`. */
@@ -19,6 +25,8 @@ export interface FoodOption {
     imported: ExternalFoodImport | null;
     /** Close enough to add without asking. */
     sure: boolean;
+    /** The amount the draft stands for; null when only the energy is known. */
+    measured: MeasuredFood | null;
 }
 
 export type TermFoods = FoodMatches & {
@@ -48,19 +56,28 @@ export async function lookUpTerm(term: string): Promise<TermFoods> {
 }
 
 /** A food in the amount typed: pieces, grams, an energy to reach, or the way it was eaten last time. */
-export function draftForAmount(food: FoodItem, entry: QuickEntry, last: CalorieEntry | undefined): EntryDraft {
+export function measureFood(food: FoodItem, entry: QuickEntry, last: CalorieEntry | undefined): { draft: EntryDraft; measured: MeasuredFood } {
     const grams = { label: 'g', grams: 1 };
+    const of = (amount: number, choice: PortionChoice) => ({ draft: draftFromFood(food, amount, choice), measured: { food, amount, choice } });
     const per100 = Number(food.calories_per_100g) || 0;
     if (entry.unit === 'kcal' && entry.amount && per100 > 0) {
-        return { ...draftFromFood(food, Math.round((entry.amount / per100) * 100), grams), calories: Math.round(entry.amount) };
+        const weighed = of(Math.round((entry.amount / per100) * 100), grams);
+        return { ...weighed, draft: { ...weighed.draft, calories: Math.round(entry.amount) } };
     }
     const portion = quickPortion(entry);
-    if (portion.kind === 'grams') return draftFromFood(food, portion.grams, grams);
+    if (portion.kind === 'grams') return of(portion.grams, grams);
     const usual = lastPortion(food, last);
-    if (portion.kind === 'usual') return draftFromFood(food, usual.amount, usual.choice);
+    if (portion.kind === 'usual') return of(usual.amount, usual.choice);
     // "2 rohlíky" counts pieces where the food has them, else times the usual portion.
     const piece = usual.choice.label !== 'g' ? usual.choice : foodPortions(food)[0];
-    return piece.label !== 'g' ? draftFromFood(food, portion.count, piece) : draftFromFood(food, portion.count * usual.amount, grams);
+    return piece.label !== 'g' ? of(portion.count, piece) : of(portion.count * usual.amount, grams);
+}
+
+/** The same reading in an amount set by hand. */
+export function withAmount(option: FoodOption, amount: number, choice: PortionChoice): FoodOption {
+    if (!option.measured) return option;
+    const { food } = option.measured;
+    return { ...option, draft: draftFromFood(food, amount, choice), measured: { food, amount, choice } };
 }
 
 /** An earlier entry without a library food in the amount typed; null when that amount says nothing about it. */
@@ -84,14 +101,14 @@ export function foodOptions(entry: QuickEntry, found: TermFoods): FoodOption[] {
         closeness: food.closeness,
         option: {
             key: `food:${food.id}`,
-            draft: draftForAmount(food, entry, found.lasts.find((last) => last.food_item_id === food.id)),
+            ...measureFood(food, entry, found.lasts.find((last) => last.food_item_id === food.id)),
             imported: null,
             sure: food.closeness < INSIDE_ONLY,
         },
     }));
     const named = found.named.flatMap((match) => {
         const draft = draftForNamed(match, entry);
-        return draft ? [{ closeness: match.closeness, option: { key: `entry:${match.name.trim().toLocaleLowerCase()}`, draft, imported: null, sure: match.closeness < INSIDE_ONLY } }] : [];
+        return draft ? [{ closeness: match.closeness, option: { key: `entry:${match.name.trim().toLocaleLowerCase()}`, draft, imported: null, sure: match.closeness < INSIDE_ONLY, measured: null } }] : [];
     });
     // SQL ranked the foods; an earlier entry goes first only when its name fits better than any food's.
     const closest = Math.min(...foods.map((food) => food.closeness), INSIDE_ONLY);
@@ -102,8 +119,8 @@ export function foodOptions(entry: QuickEntry, found: TermFoods): FoodOption[] {
     ].map((match) => match.option);
 
     const calories = entry.term ? quickCalories(entry) : null;
-    if (calories && !ranked.some((option) => option.sure && option.draft.calories === calories.calories && !option.draft.foodItemId)) {
-        const typed: FoodOption = { key: 'number', draft: numberDraft(calories.name, calories.calories), imported: null, sure: true };
+    if (calories && !ranked.some((option) => option.sure && option.draft.calories === calories.calories && !option.draft.foodItemId && option.draft.name.toLocaleLowerCase() === calories.name.toLocaleLowerCase())) {
+        const typed: FoodOption = { key: 'number', draft: numberDraft(calories.name, calories.calories), imported: null, sure: true, measured: null };
         const firstHint = ranked.findIndex((option) => !option.sure);
         ranked.splice(firstHint === -1 ? ranked.length : firstHint, 0, typed);
     }

@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "org.stor.health",
   "package": "@hearthlog/module-health",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "compatibility": {
     "moduleApi": 1
   },

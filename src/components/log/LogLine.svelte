@@ -1,6 +1,6 @@
 <script lang="ts">
     import { tick, untrack } from "svelte";
-    import { SvelteMap } from "svelte/reactivity";
+    import { SvelteMap, SvelteSet } from "svelte/reactivity";
     import { queryDatabase } from "@hearthlog/sdk/data";
     import type { CalorieEntry, FoodItem } from "@hearthlog/sdk/data";
     import { appClock, notify } from "@hearthlog/sdk/runtime";
@@ -8,6 +8,7 @@
     import { formatFixed, formatNumber } from "@hearthlog/sdk/format";
     import IconBarcode from "~icons/mdi/barcode-scan";
     import IconCheck from "~icons/mdi/check";
+    import IconChevronDown from "~icons/mdi/chevron-down";
     import IconPlus from "~icons/mdi/plus";
     import IconSearch from "~icons/mdi/magnify";
     import { KAL_SEARCH_DELAY_MS, KAL_SEARCH_MIN_LENGTH, searchKalFoods, type KalEanLookupResponse, type KalFood } from "../../api/kal.js";
@@ -16,21 +17,23 @@
     import type { LogEntry } from "../../data/log.js";
     import type { HealthSources } from "../../health/day.js";
     import { prepareCatalogFood } from "../../health/catalog.js";
-    import { draftFromEntry } from "../../health/entries.js";
+    import { draftFromEntry, type PortionChoice } from "../../health/entries.js";
     import { dayWord, partOfDay } from "../../health/format.js";
-    import { draftForAmount, foodOptions, lookUpTerm, numberDraft, type FoodOption, type TermFoods } from "../../health/line-foods.js";
+    import { foodOptions, lookUpTerm, measureFood, numberDraft, withAmount, type FoodOption, type TermFoods } from "../../health/line-foods.js";
     import { parseLogLine, type LinePart } from "../../health/log-line.js";
     import { dayState, estimateAfter, saveLine, type LineSave } from "../../health/log-write.js";
-    import { quickCalories } from "../../health/quick-entry.js";
+    import { quickCalories, quickPortion } from "../../health/quick-entry.js";
     import type { UsualFoods } from "../../pages/log.js";
     import FoodBarcodeScanner from "../calories/FoodBarcodeScanner.svelte";
+    import AmountPicker from "../health/AmountPicker.svelte";
     import LineWhen from "./LineWhen.svelte";
 
     /**
      * The one place food and weight are typed. Several foods, a weigh-in and a
      * rough day fit in one line; each shows what it was understood as before
-     * Enter saves them together. What the library does not know is looked up in
-     * the online catalog, and what neither knows stays in the line.
+     * Enter saves them together, in an amount that can be changed there. The
+     * food being typed shows everything it could be: the library's foods, then
+     * the online catalog's. What neither knows stays in the line.
      */
     let {
         today,
@@ -66,7 +69,7 @@
         name: string;
         note: string;
         energy: string;
-        online: KalFood | null;
+        online: boolean;
     }
     interface Row {
         part: LinePart;
@@ -78,9 +81,10 @@
         energy: string;
         protein: string;
         option: FoodOption | null;
-        /** Other readings, shown when asked for or when none is certain. */
+        /** Picked for you from the catalogue, not by you. */
+        guess: boolean;
+        /** Everything the word could be: the library's foods first, then the catalogue's. */
         list: Choice[];
-        more: boolean;
     }
 
     let text = $state("");
@@ -88,8 +92,8 @@
     let field = $state<HTMLInputElement>();
     let saving = $state(false);
     let heightCm = $state<number | null>(null);
-    /** The term whose other readings are open. */
-    let openTerm = $state("");
+    /** The term opened by hand, "" when closed by hand; null follows the typing. */
+    let shown = $state<string | null>(null);
     const uid = $props.id();
 
     // Everything looked up stays for the line's life, so correcting a word costs no second search.
@@ -98,6 +102,10 @@
     const imports = new SvelteMap<string, { food: FoodItem; imported: ExternalFoodImport | null }>();
     /** The reading chosen for a term: an option's key, or `kal:<guid>`. */
     const choices = new SvelteMap<string, string>();
+    /** Terms whose reading was picked for the user. */
+    const guesses = new SvelteSet<string>();
+    /** Amounts set by hand. They hold for the reading and the typed amount they were set on. */
+    const amounts = new SvelteMap<string, { on: string; amount: number; choice: PortionChoice }>();
 
     const clockOf = (at: Date) => `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
     const keyOf = (term: string) => term.trim().toLocaleLowerCase();
@@ -154,24 +162,34 @@
             online.set(term, items);
             // The best match is chosen to begin with, unless the library has an answer.
             const known = rows.find((row) => row.term === term);
-            if (items.length > 0 && !choices.has(term) && known && !known.option) await choose(term, `kal:${items[0].guid}`);
+            if (items.length > 0 && !choices.has(term) && known && !known.option) {
+                guesses.add(term);
+                await choose(term, `kal:${items[0].guid}`);
+            }
         } catch {
             online.set(term, "offline");
         }
     }
 
+    /** The user's own pick, unlike the first guess. */
+    function pick(term: string, key: string): void {
+        guesses.delete(term);
+        shown = term;
+        void choose(term, key);
+    }
+
+    const preparing = new Map<string, ReturnType<typeof prepareCatalogFood>>();
     async function choose(term: string, key: string): Promise<void> {
         choices.set(term, key);
-        if (!key.startsWith("kal:")) {
-            openTerm = "";
-            return;
-        }
+        if (!key.startsWith("kal:")) return;
         const guid = key.slice(4);
         const results = online.get(term);
         const item = Array.isArray(results) ? results.find((food) => food.guid === guid) : undefined;
         if (!item || imports.has(guid)) return;
+        const loading = preparing.get(guid) ?? prepareCatalogFood(item).finally(() => preparing.delete(guid));
+        preparing.set(guid, loading);
         try {
-            imports.set(guid, await prepareCatalogFood(item));
+            imports.set(guid, await loading);
         } catch {
             if (choices.get(term) === key) choices.delete(term);
             notify.error("The food could not be loaded. Try again.");
@@ -186,68 +204,76 @@
     function readFood(part: LinePart & { kind: "food" }): Row {
         const { entry } = part;
         const term = keyOf(entry.term);
-        const base: Row = { part, term, state: "looking", name: entry.term || part.text, note: "", energy: "", protein: "", option: null, list: [], more: false };
+        const base: Row = { part, term, state: "looking", name: entry.term || part.text, note: "", energy: "", protein: "", option: null, guess: false, list: [] };
         if (!term) {
             const plain = quickCalories(entry);
             return plain
-                ? { ...base, state: "ready", name: "Something", note: "Only the energy. Type a name with it to find it again", energy: energyOf(plain.calories), protein: "–", option: { key: "number", draft: numberDraft(plain.name, plain.calories), imported: null, sure: true } }
+                ? { ...base, state: "ready", name: "Something", note: "Only the energy. Type a name with it to find it again", energy: energyOf(plain.calories), protein: "–", option: { key: "number", draft: numberDraft(plain.name, plain.calories), imported: null, sure: true, measured: null } }
                 : { ...base, state: "lost", note: "Of what? Type the food with it." };
         }
         const matches = found.get(term);
         if (!matches) return base;
-        const options = foodOptions(entry, matches);
+        const typedOn = `${entry.amount ?? ""} ${entry.unit ?? ""}`;
+        const byHand = (option: FoodOption): FoodOption => {
+            const set = amounts.get(term);
+            return set?.on === `${option.key} ${typedOn}` ? withAmount(option, set.amount, set.choice) : option;
+        };
+        const options = foodOptions(entry, matches).map(byHand);
         const results = online.get(term);
         const items = Array.isArray(results) ? results : [];
         const choice = choices.get(term) ?? "";
+        const portion = quickPortion(entry);
 
         const drafts = new Map(options.map((option) => [option.key, option]));
         for (const item of items) {
+            const key = `kal:${item.guid}`;
             const ready = imports.get(item.guid);
-            if (ready) drafts.set(`kal:${item.guid}`, { key: `kal:${item.guid}`, draft: draftForAmount(ready.food, entry, undefined), imported: ready.imported, sure: true });
+            if (ready) drafts.set(key, byHand({ key, ...measureFood(ready.food, entry, undefined), imported: ready.imported, sure: true }));
         }
         const option = drafts.get(choice) ?? (choice.startsWith("kal:") ? null : options.find((candidate) => candidate.sure)) ?? null;
-        const fromOnline = choice.startsWith("kal:");
-        const asking = fromOnline || !option;
+        const uses = new Map(matches.foods.map((food) => [`food:${food.id}`, food.uses]));
+        const eaten = (key: string) => (uses.get(key) ? `eaten ${formatNumber(uses.get(key) ?? 0)}×` : "");
         const list: Choice[] = [
             ...options.map((candidate): Choice => ({
                 key: candidate.key,
                 name: candidate.draft.name,
-                note: candidate.key === "number" ? "only the energy" : candidate.draft.portionLabel || "as last time",
+                note: candidate.key === "number" ? "as typed, only the energy" : [candidate.draft.portionLabel || "only the energy", eaten(candidate.key)].filter(Boolean).join(", "),
                 energy: `${energyOf(candidate.draft.calories)} kcal`,
-                online: null,
+                online: false,
             })),
             ...items.map((item): Choice => {
                 const ready = drafts.get(`kal:${item.guid}`);
+                const weighed = portion.kind === "grams" ? portion.grams : null;
                 return {
                     key: `kal:${item.guid}`,
                     name: item.name,
-                    note: [item.brand, ready?.draft.portionLabel].filter(Boolean).join(" · "),
-                    energy: ready ? `${energyOf(ready.draft.calories)} kcal` : `${energyOf(item.energyKcal ?? 0)} kcal / 100 g`,
-                    online: item,
+                    note: [item.brand, ready?.draft.portionLabel ?? `${formatNumber(weighed ?? 100)} g`].filter(Boolean).join(", "),
+                    energy: `${energyOf(ready ? ready.draft.calories : ((item.energyKcal ?? 0) * (weighed ?? 100)) / 100)} kcal`,
+                    online: true,
                 };
             }),
         ];
-        const more = options.length > 1 || term.length >= KAL_SEARCH_MIN_LENGTH;
-        if (option && !asking) {
+        if (option) {
             const { draft } = option;
+            const guess = guesses.has(term) && option.key === choice;
+            const brand = option.measured?.food.brand ?? "";
             return {
-                ...base, state: "ready", name: draft.name, option, more, list: openTerm === term ? list : [],
-                note: draft.portionLabel || "Only the energy, protein stays unknown",
-                energy: energyOf(draft.calories), protein: grams(draft.proteinG),
+                ...base, state: "ready", name: draft.name, option, list, guess,
+                note: guess ? ["Best guess", brand].filter(Boolean).join(", ") : option.measured ? brand : draft.portionLabel || "Only the energy",
+                energy: energyOf(draft.calories), protein: option.measured || draft.proteinG > 0 ? grams(draft.proteinG) : "–",
             };
         }
-        if (list.length > 0) {
-            return { ...base, state: "ask", option, list, note: "New to you. Which one is it?", energy: option ? energyOf(option.draft.calories) : "", protein: option ? grams(option.draft.proteinG) : "" };
-        }
+        if (choice.startsWith("kal:")) return { ...base, list, name: items.find((item) => `kal:${item.guid}` === choice)?.name ?? base.name, note: "Loading its portions" };
+        if (list.length > 0) return { ...base, state: "ask", list, note: "Which one is it?" };
         const example = `“${entry.term} 400”`;
         if (results === "offline") return { ...base, state: "lost", note: `The food catalogue can’t be reached. Add a number, like ${example}, and it is logged.` };
         if (Array.isArray(results)) return { ...base, state: "lost", note: `No match. Add a number, like ${example}, and it is logged.` };
         if (term.length < KAL_SEARCH_MIN_LENGTH) return { ...base, state: "lost", note: "Keep typing" };
-        return { ...base, note: "New to you. Looking in the food catalogue" };
+        return { ...base, note: "Looking in the food catalogue" };
     }
 
     function readPart(part: LinePart): Row {
-        const base: Row = { part, term: "", state: "lost", name: part.text, note: "", energy: "", protein: "", option: null, list: [], more: false };
+        const base: Row = { part, term: "", state: "lost", name: part.text, note: "", energy: "", protein: "", option: null, guess: false, list: [] };
         if (part.kind === "food") return readFood(part);
         if (part.kind === "unclear") return { ...base, note: `Weight or energy? Type “${part.text} kg” or “${part.text} kcal”.` };
         if (part.kind === "rough") return { ...base, state: "ready", name: `${sentence(dayWord(date, today))} was about ${formatNumber(part.calories)}` };
@@ -271,8 +297,19 @@
 
     const rows: Row[] = $derived(line.parts.map(readPart));
 
-    // Only words the library cannot place are searched for online, once typing pauses.
-    const wanted = $derived(rows.filter((row) => row.term.length >= KAL_SEARCH_MIN_LENGTH && !online.has(row.term) && found.has(row.term) && (!row.option || openTerm === row.term)).map((row) => row.term).join("\n"));
+    /** The food whose readings are listed: the last one typed, until another is opened. */
+    const openTerm = $derived(shown ?? rows.at(-1)?.term ?? "");
+    const listed = (row: Row) => row.term !== "" && (row.state === "ask" || (row.term === openTerm && (row.list.length > 0 || row.option !== null)));
+    const searchable = (row: Row) => row.term.length >= KAL_SEARCH_MIN_LENGTH && !online.has(row.term);
+    function setAmount(row: Row, amount: number, choice: PortionChoice): void {
+        if (!row.option || row.part.kind !== "food") return;
+        const { entry } = row.part;
+        amounts.set(row.term, { on: `${row.option.key} ${entry.amount ?? ""} ${entry.unit ?? ""}`, amount, choice });
+    }
+
+    // Words the library cannot place are searched for online by themselves, once typing pauses.
+    // A known food asks first: every search costs the catalogue's daily reads.
+    const wanted = $derived(rows.filter((row) => searchable(row) && found.has(row.term) && !row.option).map((row) => row.term).join("\n"));
     $effect(() => {
         const list = wanted ? wanted.split("\n") : [];
         if (list.length === 0) return;
@@ -313,6 +350,9 @@
         await saveLine({ ...what, ...at }, state, slots);
         found.clear();
         choices.clear();
+        guesses.clear();
+        amounts.clear();
+        shown = null;
         onSaved(at.date);
     }
 
@@ -325,6 +365,7 @@
         try {
             // Enter can come before the last word was looked up.
             await Promise.all(terms.map(lookUp));
+            await Promise.allSettled(preparing.values());
             await tick();
             if (!canAdd) return;
             const waiting = rows.filter((row) => (row.part.kind === "food" ? !row.option : row.part.kind === "rough" ? !roughWorks : row.part.kind === "weight" ? !weighs : true)).map((row) => row.part.text);
@@ -336,7 +377,6 @@
             }, whenNow());
             // What could not be read stays, so nothing typed is lost.
             text = waiting.length > 0 ? `${dayTyped}${waiting.join(", ")}` : "";
-            openTerm = "";
         } catch (error) {
             console.error("Failed to save the line:", error);
             notify.error("Nothing was saved. What you typed is still here.");
@@ -365,14 +405,15 @@
         field?.focus();
     }
 
+    /** The arrows move through the open list; past its end they go on into the catalogue. */
     function cycle(step: 1 | -1): boolean {
-        const row = rows.findLast((candidate) => candidate.list.length > 1);
+        const row = rows.findLast((candidate) => candidate.term === openTerm && listed(candidate)) ?? rows.findLast(listed);
         if (!row) return false;
         const at = row.list.findIndex((choice) => choice.key === (choices.get(row.term) ?? row.option?.key));
-        const next = row.list[(at + step + row.list.length) % row.list.length];
-        const stay = openTerm;
-        void choose(row.term, next.key);
-        openTerm = stay;
+        if (step === 1 && at === row.list.length - 1 && searchable(row)) {
+            shown = row.term;
+            void searchOnline(row.term);
+        } else if (row.list.length > 1) pick(row.term, row.list[at === -1 && step === -1 ? row.list.length - 1 : (at + step + row.list.length) % row.list.length].key);
         return true;
     }
 
@@ -381,7 +422,7 @@
         if (event.key === "Enter") { event.preventDefault(); void submit(); }
         else if (event.key === "Escape") {
             event.stopPropagation();
-            if (openTerm) openTerm = "";
+            if (shown) shown = null;
             else if (text) text = "";
             else if (picked) picked = null;
             else field?.blur();
@@ -472,30 +513,40 @@
         <div class="found">
             {#each rows as row, index (index)}
                 {@const isRough = row.part.kind === "rough"}
-                <div class="ur" class:ask={row.list.length > 0}>
-                    <span class="mark" class:ok={row.state === "ready" && (!isRough || roughWorks)} aria-hidden="true">
-                        {#if row.state === "ready" && (!isRough || roughWorks)}<IconCheck class="h-5 w-5" />{:else}<IconSearch class="h-5 w-5" />{/if}
+                {@const done = row.state === "ready" && !row.guess && (!isRough || roughWorks)}
+                {@const open = listed(row)}
+                <div class="ur" class:open>
+                    <span class="mark" class:ok={done} aria-hidden="true">{#if done}<IconCheck class="h-5 w-5" />{:else}<IconSearch class="h-5 w-5" />{/if}</span>
+                    <span class="name" class:wide={!row.option?.measured}><b>{row.name}</b>
+                        <span class="note">{#if isRough}{day.listed + energy > 0 ? `${formatNumber(day.listed + energy)} listed, the rest as an estimate` : "An estimate for the whole day"}{:else}{row.note}{/if}</span>
                     </span>
-                    <span class="name"><b>{row.name}</b>
-                        <span class="note">
-                            {#if isRough}{day.listed + energy > 0 ? `${formatNumber(day.listed + energy)} listed, the rest as an estimate` : "An estimate for the whole day"}{:else}{row.note}{/if}
-                            {#if row.state === "ready" && row.more && openTerm !== row.term}<button type="button" class="link" onclick={() => (openTerm = row.term)}>Not this one?</button>{/if}
-                        </span>
-                    </span>
+                    {#if row.option?.measured}
+                        <span class="much"><AmountPicker {...row.option.measured} onChange={(amount, choice) => setAmount(row, amount, choice)} onDone={() => field?.focus()} /></span>
+                    {/if}
                     {#if row.state === "height"}
                         <label class="height">Your height, once <input class="stor-field-control" type="number" inputmode="numeric" min="100" max="250" placeholder="cm" onchange={(event) => (heightCm = Number(event.currentTarget.value) || null)} /> cm</label>
                     {:else}
                         <span class="n quiet p">{isRough ? "–" : row.protein}</span>
-                        <span class="n"><b>{isRough ? formatNumber(rest) : row.energy}</b></span>
+                        <span class="n k"><b>{isRough ? formatNumber(rest) : row.energy}</b></span>
                     {/if}
-                    {#if row.list.length > 0}
+                    {#if row.option && row.term}
+                        <button type="button" class="turn" class:up={open} aria-expanded={open} aria-label="Other matches for {row.term}" title="Other matches" onclick={() => { shown = open ? "" : row.term; }}><IconChevronDown class="h-5 w-5" /></button>
+                    {/if}
+                    {#if open}
+                        {@const from = online.get(row.term)}
+                        {@const catalogued = row.list.some((choice) => choice.online)}
                         <div class="opts" role="radiogroup" aria-label="Which {row.term}">
-                            {#each row.list as choice (choice.key)}
+                            {#each row.list as choice, at (choice.key)}
                                 {@const on = choice.key === (choices.get(row.term) ?? row.option?.key)}
-                                <button type="button" class="opt" class:on role="radio" aria-checked={on} onclick={() => { void choose(row.term, choice.key); field?.focus(); }}>
-                                    <i></i><span class="on-name">{choice.name}{#if choice.note}<small>{choice.note}</small>{/if}</span><span class="quiet">{choice.energy}</span>
+                                {#if catalogued && (at === 0 || choice.online !== row.list[at - 1].online)}<p class="from">{choice.online ? "In the food catalogue" : "Yours"}</p>{/if}
+                                <button type="button" class="opt" class:on role="radio" aria-checked={on} onclick={() => { pick(row.term, choice.key); if (!docked) field?.focus(); }}>
+                                    <i></i><span class="on-name">{choice.name}{" "}<small>{choice.note}</small></span><span class="quiet">{choice.energy}</span>
                                 </button>
                             {/each}
+                            {#if from === "searching"}<p class="from" role="status">Looking in the food catalogue</p>
+                            {:else if from === "offline"}<p class="from">The food catalogue can’t be reached. <button type="button" class="link" onclick={() => void searchOnline(row.term)}>Try again</button></p>
+                            {:else if from && !catalogued}<p class="from">Nothing more in the food catalogue.</p>
+                            {:else if searchable(row) && row.option}<button type="button" class="opt more" onclick={() => { shown = row.term; void searchOnline(row.term); if (!docked) field?.focus(); }}><IconSearch class="h-[18px] w-[18px]" /><span>Look in the food catalogue too</span></button>{/if}
                         </div>
                     {/if}
                 </div>
@@ -532,6 +583,7 @@
             <input
                 bind:this={field}
                 bind:value={text}
+                oninput={() => (shown = null)}
                 id="{uid}-line"
                 data-testid="health-line"
                 type="text"
@@ -578,7 +630,7 @@
     .ic { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 9px; color: var(--stor-muted-text); }
     .ic:hover { background: color-mix(in srgb, var(--stor-ink) 6%, transparent); color: var(--stor-ink); }
     .key { display: inline-flex; height: 20px; align-items: center; margin-right: 4px; padding: 0 6px; border-radius: 5px; background: color-mix(in srgb, var(--stor-ink) 6%, transparent); font-family: inherit; font-size: 11px; font-weight: 600; color: var(--stor-muted-text); }
-    :is(.ic, .chip, .opt, .link, .cta):focus-visible { outline: 2px solid var(--stor-focus); outline-offset: 2px; }
+    :is(.ic, .chip, .opt, .link, .cta, .turn):focus-visible { outline: 2px solid var(--stor-focus); outline-offset: 2px; }
 
     .usuals { display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 6px; overflow: hidden; mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
     .lead { flex: none; margin-right: 6px; font-size: 12.5px; color: var(--stor-muted-text); }
@@ -588,21 +640,28 @@
 
     .under { position: absolute; left: 8px; right: 8px; top: 62px; z-index: 20; padding: 6px; border-radius: 16px; background: var(--stor-surface-overlay); box-shadow: var(--stor-elevation-3); font-size: 14px; color: var(--stor-ink); font-variant-numeric: tabular-nums; }
     .found { max-height: min(56vh, 560px); overflow-y: auto; }
-    .ur { display: grid; grid-template-columns: 24px minmax(0, 1fr) 72px 80px; align-items: center; gap: 0 12px; min-height: 44px; padding: 0 12px; border-radius: 10px; }
-    .ur + .ur.ask, .ur.ask + .ur { margin-top: 4px; }
-    .ur.ask { padding-block: 10px 8px; background: var(--stor-surface-muted); }
+    .ur { display: grid; grid-template-columns: 24px minmax(0, 1fr) 236px 64px 64px 32px; align-items: center; gap: 0 12px; min-height: 44px; padding: 0 12px; border-radius: 10px; }
+    .ur + .ur.open, .ur.open + .ur { margin-top: 4px; }
+    .ur.open { padding-block: 6px 8px; background: var(--stor-surface-muted); }
     .mark { color: var(--stor-accent-text); }
     .mark.ok { color: var(--stor-positive); }
-    .name { display: grid; min-width: 0; grid-template-columns: minmax(0, 250px) minmax(0, 1fr); align-items: baseline; gap: 12px; }
+    .name { display: flex; min-width: 0; align-items: baseline; gap: 10px; }
+    .name.wide { grid-column: 2 / 4; }
+    .name .note { min-width: 0; flex: 0 1 auto; }
+    .much { min-width: 0; }
+    .turn { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 8px; color: var(--stor-muted-text); }
+    .turn:hover { background: color-mix(in srgb, var(--stor-ink) 6%, transparent); color: var(--stor-ink); }
+    .turn :global(svg) { transition: transform .15s; }
+    .turn.up :global(svg) { transform: rotate(180deg); }
     .name b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
     .note, .quiet { color: var(--stor-muted-text); }
     .n { text-align: right; }
     .n b { font-weight: 600; }
     .link { margin: -4px 0 -4px 8px; padding: 4px 6px; border-radius: 6px; font-size: 13px; font-weight: 550; color: var(--stor-accent-text); }
     .link:hover { background: var(--stor-accent-soft); }
-    .height { display: flex; grid-column: 3 / 5; align-items: center; justify-content: end; gap: 8px; font-size: 13px; white-space: nowrap; }
+    .height { display: flex; grid-column: 4 / 7; align-items: center; justify-content: end; gap: 8px; font-size: 13px; white-space: nowrap; }
     .height input { width: 76px; height: 34px; padding: 0 10px; font-size: 14px; }
-    .opts { display: flex; grid-column: 2 / 5; flex-direction: column; gap: 2px; margin: 6px 0 0 -8px; }
+    .opts { display: flex; grid-column: 2 / 7; flex-direction: column; gap: 2px; margin: 6px 0 0 -8px; }
     .opt { display: grid; min-height: 34px; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 0 10px 0 8px; border-radius: 8px; font-size: 13.5px; text-align: left; }
     .opt:hover { background: var(--stor-surface-well); }
     .opt.on { background: var(--stor-surface-raised); box-shadow: var(--stor-elevation-2); font-weight: 600; }
@@ -611,6 +670,8 @@
     .opt.on i { box-shadow: inset 0 0 0 4.5px var(--stor-action); }
     .on-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .on-name small { margin-left: 8px; font-size: 12.5px; font-weight: 450; color: var(--stor-muted-text); }
+    .from { padding: 6px 10px 2px 8px; font-size: 12.5px; color: var(--stor-muted-text); }
+    .more { grid-template-columns: 18px 1fr; font-weight: 550; color: var(--stor-accent-text); }
     .uf { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 8px 4px 12px; font-size: 13.5px; }
     .uf b { font-weight: 650; }
     .uf p span { margin-left: 8px; color: var(--stor-muted-text); }
@@ -622,7 +683,7 @@
     @media (max-width: 1023px) {
         /* The page scrolls here, not the list, so the line stays in reach. */
         .entry:not(.docked) { position: sticky; top: 0; z-index: 12; border-radius: inherit; background: var(--stor-surface); }
-        .name { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 6px; }
+        .name { flex-direction: column; align-items: stretch; gap: 0; padding-block: 6px; }
         .note { font-size: 13px; }
         .chip { height: 40px; }
         .usuals { height: 56px; overflow-x: auto; scrollbar-width: none; }
@@ -646,11 +707,15 @@
     .docked .chip { height: 44px; padding: 0 14px; border-radius: 14px; background: var(--stor-surface-raised); box-shadow: var(--stor-elevation-2); }
     .docked .under { position: static; border-radius: 18px; }
     .docked .found { max-height: 42dvh; }
-    .docked .ur { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 0 10px; min-height: 48px; padding-inline: 8px; }
+    .docked .ur { grid-template-columns: 20px minmax(0, 1fr) auto 40px; gap: 0 8px; min-height: 48px; padding-inline: 8px; }
     .docked .p, .docked .cta kbd { display: none; }
-    .docked .height { grid-column: 2 / 4; justify-content: start; padding-bottom: 8px; }
+    .docked .name.wide { grid-column: 2; }
+    .docked .much { grid-column: 2 / 5; grid-row: 2; justify-self: start; margin: 2px 0 6px; }
+    .docked .k { grid-column: 3; }
+    .docked .turn { width: 44px; height: 44px; grid-column: 4; }
+    .docked .height { grid-column: 2 / 5; justify-content: start; padding-bottom: 8px; }
     .docked .height input { height: 44px; font-size: 16px; }
-    .docked .opts { grid-column: 1 / 4; margin-left: 0; }
+    .docked .opts { grid-column: 1 / 5; margin-left: 0; }
     .docked .opt { min-height: 44px; }
     .docked .cta { height: 44px; padding: 0 18px; border-radius: 13px; }
     .docked .uf p { min-width: 0; }

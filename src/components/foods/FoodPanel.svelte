@@ -8,8 +8,9 @@
     import IconTrash from "~icons/mdi/trash-can-outline";
     import { effectiveMealSlots, toLocalDateString } from "../../calories/logic.js";
     import type { FoodMatch } from "../../data/log.js";
-    import { draftFromFood, entryTime, foodPortions, lastPortion, portionText } from "../../health/entries.js";
+    import { draftFromFood, entryTime, foodPortions, lastPortion, portionText, type PortionChoice } from "../../health/entries.js";
     import { readAmount } from "../../health/entry-edit.js";
+    import AmountPicker from "../health/AmountPicker.svelte";
     import { changeFood, mergeFood, removeFood, withPortion, withoutPortion, type FoodChanges } from "../../health/food-write.js";
     import { clockTime, daysBetween, dayWord, shortDate, weekdayDate } from "../../health/format.js";
     import { dayState, saveLine } from "../../health/log-write.js";
@@ -62,8 +63,11 @@
 
     const known = $derived(read === food.id);
     const usual = $derived(lastPortion(food, known ? entries[0] : undefined));
-    const usualText = $derived(portionText(usual.amount, usual.choice));
-    const draft = $derived(draftFromFood(food, usual.amount, usual.choice));
+    /** An amount set here, for this food until it is logged. */
+    let set = $state.raw<{ id: string; amount: number; choice: PortionChoice } | null>(null);
+    const portion = $derived(set?.id === food.id ? set : usual);
+    const amountText = $derived(portionText(portion.amount, portion.choice));
+    const draft = $derived(draftFromFood(food, portion.amount, portion.choice));
     const portions = $derived(foodPortions(food).filter((choice) => choice.label !== "g"));
 
     async function run(work: () => Promise<void>, failure: string): Promise<void> {
@@ -87,6 +91,7 @@
             return { logged, slots };
         });
         await saveLine({ date: day, time: entryTime(day, day, now).slice(11, 16), foods: [{ draft, imported: null }], rough: null, weight: null }, dayState(stored.logged), effectiveMealSlots(stored.slots).filter((slot) => !slot.archived));
+        set = null;
     }, "The food could not be logged");
 
     const change = (changes: FoodChanges, message: string) => run(() => changeFood(food, changes, message), "The food could not be changed");
@@ -177,8 +182,11 @@
 <div class="panel" class:titled data-testid="food-panel">
     {#key food.id}
         {#if !titled}{@render names()}{/if}
-        <p class="usual">{usualText}{usual.choice.label === "g" ? "" : ` is ${formatNumber(Math.round(usual.amount * usual.choice.grams))} g,`}{usual.choice.label === "g" ? " is" : ""} {formatNumber(draft.calories)} kcal</p>
-        <button type="button" class="cta" disabled={busy || !known} onclick={() => void logIt()}>Log {usualText} now</button>
+        <div class="much">
+            <AmountPicker {food} amount={portion.amount} choice={portion.choice} onChange={(amount, choice) => (set = { id: food.id, amount, choice })} />
+            <span class="soft">{portion.choice.label === "g" ? "" : `${formatNumber(Math.round(portion.amount * portion.choice.grams))} g, `}{formatNumber(draft.calories)} kcal</span>
+        </div>
+        <button type="button" class="cta" disabled={busy || !known} onclick={() => void logIt()}>Log {amountText} now</button>
 
         <h3>In 100 g</h3>
         <div class="values">
@@ -246,12 +254,12 @@
     :is(.title, .brand):focus { background: var(--stor-surface-raised); box-shadow: 0 0 0 2px var(--stor-focus); }
     .titled .title { height: 40px; margin: 0; padding: 0; font-family: inherit; font-size: 16px; }
     .titled .brand { margin: 0; padding: 0; }
-    .titled .usual { margin-top: 0; }
+    .titled .much { margin-top: 0; }
     .icon { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border-radius: 9px; color: var(--stor-muted-text); }
     .icon:hover { background: var(--stor-surface-hover); color: var(--stor-ink); }
     .star[aria-pressed="true"] { color: var(--stor-accent-text); }
     .small { width: 28px; height: 28px; margin-right: -6px; }
-    .usual { margin-top: 6px; color: var(--stor-muted-text); }
+    .much { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 12px; }
     h3 { margin-top: 20px; font-size: 13px; font-weight: 600; }
     .cta { height: 40px; margin-top: 14px; padding: 0 16px; border-radius: 12px; background: var(--stor-action); font-size: 14px; font-weight: 600; color: var(--stor-action-text); }
     .cta:hover:not(:disabled) { background: var(--stor-action-hover); }
