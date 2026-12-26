@@ -8,9 +8,6 @@
 
 import { shiftLocalDate } from '../calories/logic.js';
 
-/** A day more than this share over its budget reads as over. */
-export const OVER_TOLERANCE = 0.05;
-
 /** Energy in one kilogram of body weight change, the usual rule of thumb. */
 export const KCAL_PER_KG = 7700;
 
@@ -28,51 +25,6 @@ export function dayBudget(goal: number, stepsCalories: number, eaten: number): D
     const steps = goal > 0 ? Math.max(0, Math.round(stepsCalories)) : 0;
     const budget = goal > 0 ? goal + steps : 0;
     return { goal, steps, budget, eaten: Math.round(eaten), left: budget - Math.round(eaten) };
-}
-
-export type DayStatus = 'none' | 'under' | 'near' | 'over';
-
-/** `over` only past the tolerance; `near` within it either side. */
-export function dayStatus(eaten: number, budget: number): DayStatus {
-    if (!(budget > 0) || !(eaten > 0)) return 'none';
-    if (eaten > budget * (1 + OVER_TOLERANCE)) return 'over';
-    if (eaten >= budget * (1 - OVER_TOLERANCE)) return 'near';
-    return 'under';
-}
-
-/** One part of the budget bar, as a share of its whole. */
-export interface BarPart {
-    key: string;
-    label: string;
-    value: number;
-    kind: 'eaten' | 'next' | 'over' | 'steps' | 'rest';
-}
-
-/**
- * The bar from left to right: what was eaten by meal, the usual next meal
- * waiting dashed, then what is still free, with the steps' share last. Past
- * the budget the bar grows by the excess instead.
- */
-export function budgetBar(
-    meals: readonly { key: string; label: string; calories: number }[],
-    next: number,
-    budget: DayBudget,
-): { parts: BarPart[]; whole: number } {
-    const eaten = meals.filter((meal) => meal.calories > 0).map((meal): BarPart => ({ key: meal.key, label: meal.label, value: meal.calories, kind: 'eaten' }));
-    const sum = eaten.reduce((total, part) => total + part.value, 0);
-    if (!(budget.budget > 0)) return { parts: eaten, whole: sum };
-    if (sum >= budget.budget) {
-        return { parts: [...eaten, { key: 'over', label: 'Over', value: 0, kind: 'over' }], whole: Math.max(sum, budget.budget) };
-    }
-    const free = budget.budget - sum;
-    const waiting = Math.min(Math.max(0, next), free);
-    const stepsShare = Math.min(budget.steps, free - waiting);
-    const rest = free - waiting - stepsShare;
-    const parts: BarPart[] = [...eaten];
-    if (waiting > 0) parts.push({ key: 'next', label: 'Next meal', value: waiting, kind: 'next' });
-    if (rest > 0) parts.push({ key: 'rest', label: 'Left', value: rest, kind: 'rest' });
-    if (stepsShare > 0) parts.push({ key: 'steps', label: 'Steps', value: stepsShare, kind: 'steps' });
-    return { parts, whole: budget.budget };
 }
 
 // ------------------------------------------------------------------ goal and pace

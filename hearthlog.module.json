@@ -23,7 +23,7 @@
       "id": "calories",
       "path": "/calories",
       "label": "Nutrition",
-      "subtitle": "Daily food diary, macros, and nutrition goals",
+      "subtitle": "Food and weight log with a daily budget",
       "keywords": "food calories nutrition macros meals diary",
       "navGroup": "Life",
       "icon": "food-apple-outline",
@@ -32,7 +32,7 @@
         {
           "id": "log-food",
           "label": "Log food",
-          "subtitle": "Open the log sheet on the Health day",
+          "subtitle": "Type what you ate in the Health log",
           "keywords": "food calories nutrition meal add",
           "href": "/health?log=1"
         }
@@ -61,49 +61,21 @@
   "routes": [
     {
       "path": "/health",
-      "page": "./src/pages/day.svelte",
-      "load": "./src/pages/day.ts",
-      "requires": {
-        "features": [
-          "bmi",
-          "calories",
-          "activities"
-        ],
-        "minimum": 2
-      }
-    },
-    {
-      "path": "/health/trends",
-      "page": "./src/pages/trends.svelte",
-      "load": "./src/pages/trends.ts",
+      "page": "./src/pages/log.svelte",
+      "load": "./src/pages/log.ts",
+      "fitsScreen": true,
       "requires": {
         "features": [
           "calories"
         ],
         "minimum": 1
       }
-    },
-    {
-      "path": "/bmi/goal",
-      "page": "./src/pages/goal.svelte",
-      "load": "./src/pages/goal.ts",
-      "requires": {
-        "features": [
-          "calories"
-        ],
-        "minimum": 1
-      }
-    },
-    {
-      "path": "/calories",
-      "page": "./src/pages/nutrition.svelte",
-      "load": "./src/pages/nutrition.ts",
-      "fitsScreen": true
     },
     {
       "path": "/calories/foods",
       "page": "./src/pages/foods.svelte",
-      "load": "./src/pages/foods.ts"
+      "load": "./src/pages/foods.ts",
+      "fitsScreen": true
     },
     {
       "path": "/activities",
@@ -113,41 +85,35 @@
     },
     {
       "path": "/bmi",
-      "page": "./src/pages/body.svelte",
-      "load": "./src/pages/body.ts"
+      "page": "./src/pages/weight.svelte",
+      "load": "./src/pages/weight.ts",
+      "fitsScreen": true
     }
   ],
   "section": {
     "id": "health",
     "label": "Health",
-    "keywords": "health body nutrition activity food weight calories steps",
+    "keywords": "health log weight food calories meals diary nutrition activity steps",
     "navGroup": "Life",
     "icon": "heart-outline",
     "mobilePrimary": true,
     "mobileOrder": 4,
     "children": [
       {
-        "id": "day",
-        "label": "Day",
+        "id": "log",
+        "label": "Log",
         "href": "/health",
         "requiresRoute": "/health"
       },
       {
-        "id": "body",
-        "label": "Body",
+        "id": "weight",
+        "label": "Weight",
         "href": "/bmi",
         "feature": "bmi"
       },
       {
-        "id": "trends",
-        "label": "Trends",
-        "href": "/health/trends",
-        "requiresRoute": "/health/trends"
-      },
-      {
         "id": "foods",
-        "label": "Food library",
-        "shortLabel": "Foods",
+        "label": "Foods",
         "href": "/calories/foods",
         "feature": "calories"
       },
@@ -168,6 +134,21 @@
       },
       "to": "/activities",
       "feature": "activities"
+    },
+    {
+      "path": "/calories",
+      "to": "/health",
+      "feature": "calories"
+    },
+    {
+      "path": "/health/trends",
+      "to": "/health",
+      "feature": "calories"
+    },
+    {
+      "path": "/bmi/goal",
+      "to": "/health",
+      "feature": "calories"
     }
   ],
   "data": {

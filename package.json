@@ -13,7 +13,6 @@
     "./styles.css": "./src/styles.css"
   },
   "dependencies": {
-    "@tanstack/svelte-table": "^9.2.4",
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "bits-ui": "^2.19.3",

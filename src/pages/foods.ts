@@ -1,16 +1,18 @@
-import { deferPage } from '@hearthlog/sdk/runtime';
-import { queryDatabase } from '@hearthlog/sdk/data';
 import type { ModuleLoadEvent } from "@hearthlog/sdk/runtime";
+import { appClock, deferPage } from '@hearthlog/sdk/runtime';
+import { queryDatabase, type FoodItem } from '@hearthlog/sdk/data';
+import { toLocalDateString } from '../calories/logic.js';
 
-const loadData = async ({ depends }: ModuleLoadEvent) => {
-
-    return {
-        foodItems: await queryDatabase((repositories) =>
-            repositories.calories.getFoodItems()),
-    };
-};
+export interface FoodsPageData {
+    today: string;
+    /** The whole library, for what a scan or the catalogue finds that is already in it. */
+    foodItems: FoodItem[];
+}
 
 export const load = (event: ModuleLoadEvent) => {
-    event.depends('app:foods');
-    return deferPage(event, { foodItems: [] } as Awaited<ReturnType<typeof loadData>>, () => loadData(event));
+    event.depends('app:foods', 'app:calories');
+    return deferPage<FoodsPageData>(event, { today: toLocalDateString(), foodItems: [] }, async () => ({
+        today: toLocalDateString(await appClock.ready()),
+        foodItems: await queryDatabase(({ calories }) => calories.getFoodItems()),
+    }));
 };

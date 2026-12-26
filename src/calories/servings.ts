@@ -56,16 +56,6 @@ export function servingGrams(serving: KalServing): number {
     return serving.amount;
 }
 
-/** Picker label: "90 g · kus", "300 ml (≈ 300 g)". */
-export function servingOptionLabel(serving: KalServing): string {
-    const amount = Number.isInteger(serving.amount)
-        ? String(serving.amount)
-        : String(Number(serving.amount.toFixed(1)));
-    const label = serving.label?.trim();
-    const base = label ? `${amount} ${serving.unit} · ${label}` : serving.title.trim();
-    return serving.unit === 'ml' ? `${base} (≈ ${amount} g)` : base;
-}
-
 /** Short display name of a serving: the Czech kind, or the site title. */
 export function servingLabel(serving: KalServing): string {
     const label = serving.label?.trim();
