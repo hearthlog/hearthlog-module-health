@@ -1,3 +1,4 @@
+import { AccessSessionExpiredError, fetchAccessProtected } from '@hearthlog/sdk/runtime';
 
 /**
  * Where the food catalog is served: Health's own gateway route (`FOOD_CATALOG_PREFIX` in the server
@@ -244,12 +245,15 @@ async function requestJson<T>(path: string, parser: (value: unknown) => T, signa
     else signal?.addEventListener('abort', forwardAbort, { once: true });
     if (!KAL_API_BASE_URL) throw new KalApiError('The external food catalog is not configured.', 0);
     try {
-        response = await fetch(`${KAL_API_BASE_URL}${path}`, {
+        response = await fetchAccessProtected(`${KAL_API_BASE_URL}${path}`, {
+            // Answers are private to this browser and revalidated by ETag, so its cache may keep them.
+            cache: 'default',
             headers: { Accept: 'application/json' },
             signal: requestController.signal,
         });
     } catch (error) {
-        if (signal?.aborted) throw error;
+        // An expired session is already on its way to the login; it is not a catalog failure.
+        if (signal?.aborted || error instanceof AccessSessionExpiredError) throw error;
         if (timedOut) throw new KalApiError('The external food catalog request timed out.', 408);
         throw new KalApiError('The external food catalog is unavailable.', 0);
     } finally {
