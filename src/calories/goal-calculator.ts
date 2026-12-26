@@ -30,8 +30,6 @@ export const CALORIE_ACTIVITY_LEVELS = [
 
 export type CalorieActivityLevel = (typeof CALORIE_ACTIVITY_LEVELS)[number]['value'];
 export type CalorieCalculationSex = 'male' | 'female';
-export type CalorieCalculationSelection = 'reach_goal' | 'target_maintenance';
-export type CalorieTargetSource = 'manual' | 'calculator' | 'manual_override';
 
 export interface CalorieGoalCalculationInput {
     effectiveFrom: string;

@@ -84,6 +84,11 @@ export class KalApiError extends Error {
 
 const REQUEST_TIMEOUT_MS = 8000;
 
+/** The catalog's database has a daily read limit, and one or two letters match much of it. */
+export const KAL_SEARCH_MIN_LENGTH = 3;
+/** The pause in typing after which a catalog search is sent, so a word costs one search, not one per letter. */
+export const KAL_SEARCH_DELAY_MS = 400;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
     return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -293,7 +298,7 @@ export async function searchKalFoods(
     options: { signal?: AbortSignal; limit?: number } = {},
 ): Promise<KalSearchResponse> {
     const trimmed = query.trim();
-    if (trimmed.length < 2) return { items: [], total: 0, limit: 0, offset: 0 };
+    if (trimmed.length < KAL_SEARCH_MIN_LENGTH) return { items: [], total: 0, limit: 0, offset: 0 };
     const params = new URLSearchParams({
         q: trimmed.slice(0, 128),
         limit: String(Math.min(Math.max(options.limit ?? 20, 1), 100)),
