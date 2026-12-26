@@ -5,7 +5,7 @@ import { dayBudget } from './health/budget.js';
 import { isFeatureEnabled } from '@hearthlog/sdk/runtime';
 
 /**
- * The section's navigation id: the first enabled feature among its places (Body, Nutrition, Activity), as the
+ * The section's navigation id: the first enabled feature among its places (Weight, Log, Activity), as the
  * navigation picks it. Only that one, since `activities` is also the Activity sub-page's id.
  */
 function sectionId(): string | null {
@@ -13,8 +13,8 @@ function sectionId(): string | null {
 }
 
 /**
- * Totals arrive summed by SQL; this only words them. With a goal the section and its Day say what is left,
- * steps included; without one they say what was eaten, or the steps. Body shows the latest weight.
+ * Totals arrive summed by SQL; this only words them. With a goal the section and its Log say what is left,
+ * steps included; without one they say what was eaten, or the steps. Weight shows the latest weigh-in.
  */
 export function dayFigures(
     totals: { kcal: number; steps: number; left: number | null; weight: number | null },
@@ -29,12 +29,12 @@ export function dayFigures(
     const weight = totals.weight !== null ? { text: `${formatFixed(totals.weight, 1)} kg`, label: `Latest weigh-in ${formatFixed(totals.weight, 1)} kg` } : null;
     return [
         ...(section && lead ? [{ id: section, ...lead }] : []),
-        ...(left ?? kcal ? [{ id: 'day', ...(left ?? kcal)! }] : []),
-        ...(weight ? [{ id: 'body', ...weight }] : []),
+        ...(left ?? kcal ? [{ id: 'log', ...(left ?? kcal)! }] : []),
+        ...(weight ? [{ id: 'weight', ...weight }] : []),
     ];
 }
 
-/** What is left today beside Health in the sidebar, and the latest weight beside Body. */
+/** What is left today beside Health in the sidebar, and the latest weight beside Weight. */
 export const attention: AttentionContribution = {
     async figures({ today }) {
         const sources = { meals: isFeatureEnabled('calories'), activity: isFeatureEnabled('activities') };

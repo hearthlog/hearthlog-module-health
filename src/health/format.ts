@@ -7,13 +7,6 @@ function at(date: string): Date {
     return new Date(year, month - 1, day, 12);
 }
 
-/** `Sunday, 1 November`, with the year when it is not the reference date's. */
-export function dayTitle(date: string, reference: string): string {
-    const options: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' };
-    if (date.slice(0, 4) !== reference.slice(0, 4)) options.year = 'numeric';
-    return new Intl.DateTimeFormat('en-GB', options).format(at(date));
-}
-
 /** `1 Nov`, with the year when it is not the reference date's. */
 export function shortDate(date: string, reference: string): string {
     const options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
@@ -31,28 +24,40 @@ export function monthTitle(month: string): string {
     return new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(at(`${month}-01`));
 }
 
-/** How an earlier day reads from another: `yesterday`, `last Sunday`, or `on 12 Oct`. */
-export function weekdayLong(date: string, reference: string): string {
-    if (date === shiftLocalDate(reference, -1)) return 'yesterday';
-    if (date >= shiftLocalDate(reference, -7) && date < reference) {
-        return `last ${new Intl.DateTimeFormat('en-GB', { weekday: 'long' }).format(at(date))}`;
-    }
-    return `on ${shortDate(date, reference)}`;
-}
-
 /** `08:10` from a stored local date-time. */
 export function clockTime(loggedAt: string): string {
     const match = /[T ](\d{2}:\d{2})/.exec(String(loggedAt));
     return match ? match[1] : '';
 }
 
-/** `19:10` from minutes after midnight. */
-export function minutesClock(minutes: number): string {
-    const rounded = Math.round(minutes / 5) * 5;
-    return `${String(Math.floor(rounded / 60) % 24).padStart(2, '0')}:${String(rounded % 60).padStart(2, '0')}`;
-}
-
 /** Whole days from one local date to another. */
 export function daysBetween(from: string, to: string): number {
     return Math.round((at(to).getTime() - at(from).getTime()) / 86_400_000);
+}
+
+/** A day the way it is said in a sentence: `today`, `yesterday`, `Wednesday`, `22 Nov`. */
+export function dayWord(date: string, today: string): string {
+    if (date === today) return 'today';
+    if (date === shiftLocalDate(today, -1)) return 'yesterday';
+    if (date > shiftLocalDate(today, -7) && date < today) return new Intl.DateTimeFormat('en-GB', { weekday: 'long' }).format(at(date));
+    return shortDate(date, today);
+}
+
+/** A day ahead: `22 Feb`, with the year only when that would be a guess. */
+export function comingDate(date: string, today: string): string {
+    return shortDate(date, daysBetween(today, date) < 300 ? date : today);
+}
+
+/** `Fri`. */
+export function weekdayName(date: string): string {
+    return new Intl.DateTimeFormat('en-GB', { weekday: 'short' }).format(at(date));
+}
+
+/** What the clock says in words, for the foods usual then. */
+export function partOfDay(minute: number): string {
+    if (minute < 4 * 60 || minute >= 21 * 60 + 30) return 'late';
+    if (minute < 11 * 60) return 'in the morning';
+    if (minute < 14 * 60) return 'at noon';
+    if (minute < 17 * 60 + 30) return 'in the afternoon';
+    return 'in the evening';
 }

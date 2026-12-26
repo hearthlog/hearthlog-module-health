@@ -4,7 +4,7 @@
  * asking first.
  */
 
-import type { AddCalorieEntryEvent, AddFoodItemEvent, AppEvent, CalorieEntry, FoodItem, RemoveCalorieEntryEvent, UpdateCalorieEntryEvent } from '@hearthlog/sdk/data';
+import type { AddCalorieEntryEvent, AddFoodItemEvent, CalorieEntry, FoodItem, RemoveCalorieEntryEvent, UpdateCalorieEntryEvent } from '@hearthlog/sdk/data';
 import { executeLocalCommand } from '@hearthlog/sdk/data';
 import { notify, refreshPageData } from '@hearthlog/sdk/runtime';
 import { formatNumber } from '@hearthlog/sdk/format';
@@ -36,7 +36,7 @@ export function foodPortions(food: FoodItem): PortionChoice[] {
 /** `2 × rohlík` for pieces, `150 g` for grams. */
 export function portionText(amount: number, choice: PortionChoice): string {
     const rounded = Number(amount.toFixed(choice.label === 'g' ? 0 : 2));
-    return choice.label === 'g' ? `${formatNumber(rounded)} g` : `${formatNumber(rounded)} × ${choice.label}`;
+    return choice.label === 'g' ? `${formatNumber(rounded)} g` : `${formatNumber(rounded, 2)} × ${choice.label}`;
 }
 
 /** What a logged entry carries before it gets an id. */
@@ -89,7 +89,13 @@ export function lastPortion(food: FoodItem, last: CalorieEntry | undefined): { a
     const grams = Number(last?.quantity_g) || 0;
     if (grams > 0) {
         const named = choices.find((choice) => choice.label !== 'g' && last?.portion_label?.includes(choice.label));
-        if (named) return { amount: Number((grams / named.grams).toFixed(2)), choice: named };
+        if (named) {
+            const amount = Number((grams / named.grams).toFixed(2));
+            // A piece that weighs something else by now is still a piece: one roll stays one, not 0,72 of the new size.
+            const counted = Number(/^[\d.,]+/.exec(last?.portion_label ?? '')?.[0].replace(',', '.'));
+            const whole = Math.abs(amount * 4 - Math.round(amount * 4)) < 0.05;
+            return { amount: !whole && counted > 0 ? counted : amount, choice: named };
+        }
         return { amount: grams, choice: choices[choices.length - 1] };
     }
     const first = choices[0];
@@ -122,7 +128,7 @@ export function importFoodEvent(food: ExternalFoodImport): AddFoodItemEvent {
     return { id: crypto.randomUUID(), type: 'FOOD_ITEM_ADDED', timestamp: Date.now(), payload: { ...food } };
 }
 
-function removeEvent(id: string): RemoveCalorieEntryEvent {
+export function removeEntryEvent(id: string): RemoveCalorieEntryEvent {
     return { id: crypto.randomUUID(), type: 'CALORIE_ENTRY_REMOVED', timestamp: Date.now(), payload: { id } };
 }
 
@@ -132,19 +138,9 @@ export function entryTime(date: string, today: string, now: Date): string {
     return `${date}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 }
 
-/**
- * Writes entries (and any catalog foods they came from) in one command. The
- * shell then names the change and offers Undo, which removes exactly these.
- */
-export async function logEntries(events: AppEvent[], submissionId?: string): Promise<void> {
-    await executeLocalCommand(events, submissionId ? { submissionId } : undefined);
-    // Saved is saved: a sheet can close while the day reads again.
-    void refreshPageData('app:calories');
-}
-
 /** Removes an entry at once; Undo writes it back with the same values. */
 export async function removeEntry(entry: CalorieEntry): Promise<void> {
-    await executeLocalCommand(removeEvent(entry.id));
+    await executeLocalCommand(removeEntryEvent(entry.id));
     await refreshPageData('app:calories');
     notify.success(`Removed ${entry.name} · ${formatNumber(Math.round(Number(entry.calories)))}`, {
         label: 'Undo',

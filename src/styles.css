@@ -1,14 +1,38 @@
 /* Health's recipes: the three domain colours, the page header, and the days layout. Imported by the host's stylesheet. */
 
 @layer components {
-    .stor-raised { background: var(--stor-surface-raised); box-shadow: var(--stor-elevation-2); }
     /* Health domains: Eat, Move and Body each own one chart-family colour. Tints are mixed
        where they are used, so they follow the surface they sit on in light and dark. */
     .stor-tone-eat { --tone: var(--stor-health-eat); }
     .stor-tone-move { --tone: var(--stor-health-move); }
     .stor-tone-body { --tone: var(--stor-health-body); }
-    /* A library row whose detail is open beside the table. */
-    .stor-row-selected { background: var(--stor-surface-muted); }
+}
+
+/* A Health page is one white sheet under the tabs. From lg it fills the screen and scrolls inside. */
+.health-page { --health-shade: color-mix(in srgb, var(--stor-muted-text) 10%, var(--stor-surface)); display: flex; width: 100%; flex-direction: column; }
+.health-sheet { position: relative; margin: 0 8px 8px; border-radius: 16px; background: var(--stor-surface); box-shadow: var(--stor-elevation-1); }
+.health-empty { max-width: 46ch; margin: 28px auto; padding: 0 16px; font-size: 14px; line-height: 1.5; color: var(--stor-muted-text); text-align: center; text-wrap: balance; }
+@media (min-width: 768px) { .health-sheet { margin: 0 12px 12px; } }
+@media (min-width: 1024px) {
+    .health-page { height: 100%; }
+    .health-sheet { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; }
+}
+
+/* The figure at the end of the header, and the panel behind it. */
+.health-figure { display: inline-flex; height: 40px; align-items: center; gap: 8px; padding: 0 10px 0 14px; border-radius: 12px; font-size: 13.5px; color: var(--stor-muted-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.health-figure b { font-size: 15px; font-weight: 650; color: var(--stor-ink); }
+.health-figure:is(:hover, [data-state="open"]) { background: color-mix(in srgb, var(--stor-ink) 5%, transparent); }
+.health-figure:focus-visible { outline: 2px solid var(--stor-focus); outline-offset: 2px; }
+.health-figure-panel { z-index: var(--stor-layer-menu); width: 392px; max-width: calc(100vw - 24px); max-height: var(--bits-popover-content-available-height); overflow-y: auto; padding: 18px 20px 16px; border-radius: 18px; background: var(--stor-surface-overlay); box-shadow: var(--stor-elevation-3); }
+
+/* A phone page's one action, shaped like the Log's line. */
+.health-action { display: flex; width: 100%; height: 52px; align-items: center; gap: 12px; padding: 0 16px; border-radius: 16px; background: var(--stor-surface-raised); box-shadow: var(--stor-elevation-2); font-size: 16px; font-weight: 550; color: var(--stor-ink); }
+.health-action svg { color: var(--stor-accent-text); }
+.health-action span { margin-left: auto; font-size: 14px; font-weight: 400; color: var(--stor-muted-text); }
+
+/* On phones the Log's line and its usual foods sit above the module bar; what was just saved is named above both. */
+@media (max-width: 767px) {
+    body:has(.health-dock) .stor-last-change-wrap { bottom: calc(var(--stor-mobile-bottom-inset) + var(--stor-mobile-nav-height) + 124px); }
 }
 
 /* Health days: from lg the page fits the screen, the days sit side by side and each scrolls itself, and
