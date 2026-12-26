@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "org.stor.health",
   "package": "@hearthlog/module-health",
-  "version": "1.3.6",
+  "version": "1.3.7",
   "compatibility": {
     "moduleApi": 1
   },
@@ -183,7 +183,18 @@
     }
   ],
   "server": {
-    "entry": "./src/server/index.ts"
+    "entry": "./src/server/index.ts",
+    "routes": [
+      "/api/food-catalog"
+    ],
+    "bindings": [
+      {
+        "binding": "KAL",
+        "type": "service",
+        "setting": "catalogWorker",
+        "optional": true
+      }
+    ]
   },
   "refreshKeys": [
     "app:calories",
