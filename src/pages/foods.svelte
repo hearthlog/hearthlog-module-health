@@ -38,6 +38,8 @@
     import {
         getKalFood,
         getKalMeta,
+        KAL_SEARCH_DELAY_MS,
+        KAL_SEARCH_MIN_LENGTH,
         searchKalFoods,
         type KalEanConfidence,
         type KalEanLookupResponse,
@@ -217,7 +219,7 @@
         if (resource.loading) return;
         const query = search.trim();
         const requestId = ++externalRequestId;
-        if (query.length < 2) {
+        if (query.length < KAL_SEARCH_MIN_LENGTH) {
             externalFoods = [];
             externalError = "";
             externalLoading = false;
@@ -241,7 +243,7 @@
                 .finally(() => {
                     if (requestId === externalRequestId) externalLoading = false;
                 });
-        }, 250);
+        }, KAL_SEARCH_DELAY_MS);
 
         return () => {
             window.clearTimeout(timer);
@@ -672,7 +674,7 @@
                 </div>
             {/if}
 
-            {#if search.trim().length >= 2}
+            {#if search.trim().length >= KAL_SEARCH_MIN_LENGTH}
             <section class="stor-panel mt-6 p-[var(--stor-panel-padding)]">
                     <div class="flex items-baseline justify-between gap-3">
                         <div>

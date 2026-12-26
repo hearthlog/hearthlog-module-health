@@ -12,6 +12,8 @@
     import {
         getKalFood,
         getKalMeta,
+        KAL_SEARCH_DELAY_MS,
+        KAL_SEARCH_MIN_LENGTH,
         searchKalFoods,
         type KalEanConfidence,
         type KalEanLookupResponse,
@@ -252,7 +254,7 @@
         if (kept.loading) return;
         const query = entryDrawerOpen && !selectedFoodId ? foodSearch.trim() : "";
         const requestId = ++externalRequestId;
-        if (query.length < 2) {
+        if (query.length < KAL_SEARCH_MIN_LENGTH) {
             externalFoods = [];
             externalError = "";
             externalLoading = false;
@@ -276,7 +278,7 @@
                 .finally(() => {
                     if (requestId === externalRequestId) externalLoading = false;
                 });
-        }, 250);
+        }, KAL_SEARCH_DELAY_MS);
 
         return () => {
             window.clearTimeout(timer);
@@ -1469,7 +1471,7 @@
                         {/each}
                     </div>
                 {/if}
-                {#if foodSearch.trim().length >= 2}
+                {#if foodSearch.trim().length >= KAL_SEARCH_MIN_LENGTH}
                     <div class="mt-4 pt-3">
                         <div class="flex items-baseline justify-between gap-3">
                             <div class="text-xs font-semibold uppercase tracking-wide text-[var(--stor-muted-text)]">Online catalog</div>

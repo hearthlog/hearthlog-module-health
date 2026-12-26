@@ -12,7 +12,7 @@
     import IconMinus from "~icons/mdi/minus";
     import IconPlus from "~icons/mdi/plus";
     import IconBack from "~icons/mdi/arrow-left";
-    import { searchKalFoods, type KalEanLookupResponse, type KalFood } from "../../api/kal.js";
+    import { KAL_SEARCH_DELAY_MS, KAL_SEARCH_MIN_LENGTH, searchKalFoods, type KalEanLookupResponse, type KalFood } from "../../api/kal.js";
     import { hasKnownCalories, type ExternalFoodImport } from "../../calories/external-food.js";
     import type { MealSlotView } from "../../calories/logic.js";
     import FoodBarcodeScanner from "../calories/FoodBarcodeScanner.svelte";
@@ -177,7 +177,7 @@
         const timer = setTimeout(() => {
             const read = async (): Promise<Row[]> => {
                 if (current.tab === "online") {
-                    if (current.term.length < 2) return [];
+                    if (current.term.length < KAL_SEARCH_MIN_LENGTH) return [];
                     const result = await searchKalFoods(current.term, { signal: controller.signal, limit: 20 });
                     return result.items.filter(hasKnownCalories).map((item) => ({
                         key: `kal:${item.guid}`,
@@ -228,7 +228,7 @@
                     else console.error("Food search failed:", error);
                 })
                 .finally(() => { if (live) loading = false; });
-        }, current.term ? 160 : 0);
+        }, !current.term ? 0 : current.tab === "online" ? KAL_SEARCH_DELAY_MS : 160);
         return () => { live = false; clearTimeout(timer); controller.abort(); };
     });
 
@@ -425,7 +425,7 @@
                                 {#if !loading && !plain}
                                     <p class="empty">
                                         {#if tab === "online" && offline}Kalorické tabulky is unreachable. Your library still works: try Library, or type a number to log just kcal.
-                                        {:else if tab === "online" && parsed.term.length < 2}Type at least two letters to search Kalorické tabulky.
+                                        {:else if tab === "online" && parsed.term.length < KAL_SEARCH_MIN_LENGTH}Type at least three letters to search Kalorické tabulky.
                                         {:else if tab === "usual"}Nothing logged at {mealLabel.toLowerCase()} in the last 60 days yet.
                                         {:else}Nothing matches “{parsed.term}”. Try Online, scan the barcode, or type a number to log just kcal.{/if}
                                     </p>

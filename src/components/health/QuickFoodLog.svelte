@@ -9,7 +9,7 @@
     import { queryDatabase } from "@hearthlog/sdk/data";
     import type { CalorieEntry, FoodItem } from "@hearthlog/sdk/data";
     import type { AddCalorieEntryEvent, AddFoodItemEvent } from "@hearthlog/sdk/data";
-    import { getKalFood, getKalMeta, searchKalFoods, type KalFood } from "../../api/kal.js";
+    import { getKalFood, getKalMeta, KAL_SEARCH_DELAY_MS, KAL_SEARCH_MIN_LENGTH, searchKalFoods, type KalFood } from "../../api/kal.js";
     import { externalImportToFoodItem, hasKnownCalories, KAL_SOURCE_PROVIDER, toExternalFoodImport, type ExternalFoodImport } from "../../calories/external-food.js";
     import { effectiveMealSlots, mealForTime, normalizeLocalDateTime, validateCalorieEntryDraft, type StoredMealSlot } from "../../calories/logic.js";
     import { refreshPageData } from "@hearthlog/sdk/runtime";
@@ -144,11 +144,11 @@
         return () => { current = false; clearTimeout(timer); };
     });
 
-    // The external catalog, searched as you type (two letters or more).
+    // The external catalog, searched as you type (three letters or more).
     $effect(() => {
         const term = search.trim();
         if (!show || source !== "online") return;
-        if (term.length < 2) {
+        if (term.length < KAL_SEARCH_MIN_LENGTH) {
             online = [];
             onlineError = "";
             onlineLoading = false;
@@ -166,7 +166,7 @@
                     onlineError = "Online food search is temporarily unavailable.";
                 })
                 .finally(() => { if (!controller.signal.aborted) onlineLoading = false; });
-        }, 250);
+        }, KAL_SEARCH_DELAY_MS);
         return () => { clearTimeout(timer); controller.abort(); };
     });
 
@@ -382,7 +382,7 @@
                 {:else if onlineError}
                     <p class="mt-2 text-sm text-[var(--stor-negative)]" role="alert">{onlineError}</p>
                 {:else}
-                    <p class="mt-2 text-sm text-[var(--stor-muted-text)]" role="status">{onlineLoading ? "Searching…" : search.trim().length < 2 ? "Type a food to search the online catalog." : "No online food by that name."}</p>
+                    <p class="mt-2 text-sm text-[var(--stor-muted-text)]" role="status">{onlineLoading ? "Searching…" : search.trim().length < KAL_SEARCH_MIN_LENGTH ? "Type a food to search the online catalog." : "No online food by that name."}</p>
                 {/if}
             {:else if recent.length > 0}
                 <p class="mb-1 mt-3 text-xs font-semibold uppercase tracking-wide text-[var(--stor-muted-text)]">{search.trim() ? "Matches" : "Recent"}</p>
