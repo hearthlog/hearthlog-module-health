@@ -1,8 +1,17 @@
 import type { ReadRepositories } from '@hearthlog/sdk/data';
-import type { ActivityDailyTotals, ActivityEntryRow, ActivityGoal, ActivitySession, ActivityTrend } from '../data/activities.js';
-import type { HealthSources, HealthWeekDay } from '../health/day.js';
-import { healthSources, loadHealthWeek } from '../health/week-data.js';
 import { shiftDay, weekStartOf } from '@hearthlog/sdk/endless';
+import type {
+    ActivityEntryRow,
+    ActivityGoal,
+    ActivityMonthSummary,
+    ActivityRangeDay,
+    ActivitySession,
+    ActivityTrend,
+} from '../data/activities.js';
+import { weekOf, type HealthWeekDay } from '../health/day.js';
+
+/** Active days that one read of the Activity ledger fetches, rounded to whole months. */
+export const ACTIVITY_BATCH_DAYS = 45;
 
 export const EMPTY_ACTIVITY_TREND: ActivityTrend = {
     days: [],
@@ -13,73 +22,93 @@ export const EMPTY_ACTIVITY_TREND: ActivityTrend = {
     maxSteps: 0,
 };
 
-/** This page is the Move domain, so its own week is always read; the strip's other pips follow the tenant. */
-export function activitySources(features: ReadonlySet<string>): HealthSources {
-    return { ...healthSources(features), activity: true };
+/** Everything the vertical Activity ledger renders for a loaded date span. */
+export interface ActivityRange {
+    from: string;
+    days: ActivityRangeDay[];
+    entries: ActivityEntryRow[];
+    months: ActivityMonthSummary[];
 }
 
-/** What the Activity list needs besides its days, which it reads itself as they scroll into view. */
+/** Today's headline figure and the current Monday-first week for `HeaderGlance`. */
+export interface ActivityGlanceData {
+    todaySteps: number;
+    todayExerciseMinutes: number;
+    todayActiveCalories: number;
+    goal: ActivityGoal | null;
+    weekStart: string;
+    week: HealthWeekDay[];
+    trend: ActivityTrend;
+    sessions: ActivitySession[];
+}
+
 export interface ActivityPageData {
-    /** The day the list opens at. */
-    selectedDate: string;
     today: string;
-    sources: HealthSources;
-    /** The earliest day with an activity; the list reaches back to its week. */
-    firstLogged: string | null;
-    /** The latest weigh-in, for estimating the calories of a workout. */
+    /** The newest stretch of the Activity ledger; older ones load as the list scrolls. */
+    range: ActivityRange | null;
+    /** The earliest day with any activity entry; null when the ledger is empty. */
+    first: string | null;
+    /** Today's summary and current week's bar chart & goals for `HeaderGlance`. */
+    glance: ActivityGlanceData | null;
+    /** Latest weigh-in, used to estimate active calories on new entries. */
     latestWeightLog: { weight: number } | null;
 }
 
-/** One day of the Activity list: its diary and the sums that open it. */
-export interface ActivityDayBlock {
-    date: string;
-    /** The day's entries, oldest first. */
-    entries: ActivityEntryRow[];
-    totals: ActivityDailyTotals;
-    /** The goal in force on this day; SQL picks the winner. */
-    goal: ActivityGoal | null;
+/** Loads one date stretch of the vertical Activity ledger from SQLite. */
+export async function loadActivityRange(
+    repositories: ReadRepositories,
+    from: string,
+    to: string,
+): Promise<ActivityRange> {
+    const [days, entries, months] = await Promise.all([
+        repositories.activities.getActivityRangeDays(from, to),
+        repositories.activities.getActivityEntriesInRange(from, to),
+        repositories.activities.getActivityMonths(from, to),
+    ]);
+    return { from, days, entries, months };
 }
 
-export async function loadActivityDay(repositories: ReadRepositories, date: string): Promise<ActivityDayBlock> {
-    const [entries, trend, goal] = await Promise.all([
-        repositories.activities.getActivityEntriesForDate(date),
-        repositories.activities.getActivityTrend(date, date),
-        repositories.activities.getLatestActivityGoal(date),
-    ]);
+/** Appends an older loaded stretch behind a newer one without duplicating overlapping days. */
+export function joinActivityRanges(newer: ActivityRange, older: ActivityRange | null): ActivityRange {
+    if (!older) return newer;
+    const cutoffMonth = newer.from.slice(0, 7);
     return {
-        date,
-        entries,
-        totals: trend.days.find((day) => day.date === date) ?? { date, steps: 0, exerciseMinutes: 0, workoutSessions: 0, activeCalories: 0 },
-        goal,
+        from: older.from < newer.from ? older.from : newer.from,
+        days: [...newer.days, ...older.days.filter((day) => day.date < newer.from)],
+        entries: [...newer.entries, ...older.entries.filter((entry) => String(entry.logged_at).trim().slice(0, 10) < newer.from)],
+        months: [...newer.months, ...older.months.filter((month) => month.month < cutoffMonth)],
     };
 }
 
-/** The week around the day in view: the strip's pips, the week chart, and the exercise ladder. */
-export interface ActivitySide {
-    /** The Monday of the week. */
-    weekStart: string;
-    /** Seven days, Monday first. */
-    week: HealthWeekDay[];
-    targets: { calories: number; steps: number };
-    /** The week's sums, averages and days at goal, all from SQL. */
-    trend: ActivityTrend;
-    /** The week's workouts, oldest first, for the exercise ladder. */
-    sessions: ActivitySession[];
-    goal: ActivityGoal | null;
-}
-
-export async function loadActivitySide(repositories: ReadRepositories, features: ReadonlySet<string>, date: string): Promise<ActivitySide> {
-    const weekStart = weekStartOf(date);
-    const [weekData, sessions] = await Promise.all([
-        loadHealthWeek(repositories, activitySources(features), date),
-        repositories.activities.getWorkoutSessions(weekStart, shiftDay(weekStart, 6)),
+/** Loads today's summary and the current week's SQLite aggregates for `HeaderGlance`. */
+export async function loadActivityGlance(
+    repositories: ReadRepositories,
+    today: string,
+): Promise<ActivityGlanceData> {
+    const weekStart = weekStartOf(today);
+    const weekEnd = shiftDay(weekStart, 6);
+    const [goal, sessions] = await Promise.all([
+        repositories.activities.getLatestActivityGoal(today),
+        repositories.activities.getWorkoutSessions(weekStart, weekEnd),
     ]);
+    const trend = await repositories.activities.getActivityTrend(weekStart, weekEnd, Number(goal?.steps_target ?? 0));
+    const byDate = new Map(trend.days.map((day) => [day.date, day]));
+    const todayTotals = byDate.get(today);
     return {
+        todaySteps: todayTotals?.steps ?? 0,
+        todayExerciseMinutes: todayTotals?.exerciseMinutes ?? 0,
+        todayActiveCalories: todayTotals?.activeCalories ?? 0,
+        goal,
         weekStart,
-        week: weekData.week,
-        targets: weekData.targets,
-        trend: weekData.activityWeek ?? EMPTY_ACTIVITY_TREND,
+        week: weekOf(today).map((date): HealthWeekDay => ({
+            date,
+            calories: 0,
+            proteinG: 0,
+            steps: byDate.get(date)?.steps ?? 0,
+            exerciseMinutes: byDate.get(date)?.exerciseMinutes ?? 0,
+            weighed: false,
+        })),
+        trend,
         sessions,
-        goal: weekData.activityGoal,
     };
 }

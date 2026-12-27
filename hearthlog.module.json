@@ -121,8 +121,7 @@
         "id": "activities",
         "label": "Activity",
         "href": "/activities",
-        "feature": "activities",
-        "secondary": true
+        "feature": "activities"
       }
     ]
   },
