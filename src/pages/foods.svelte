@@ -280,7 +280,7 @@
     .actions .scan { width: 56px; flex: none; justify-content: center; padding: 0; }
     @media (min-width: 1024px) {
         .body { min-height: 0; flex: 1; padding-bottom: 0; }
-        .body:not(.beside) { overflow-y: auto; }
+        .body:not(.beside) { overflow-y: auto; scroll-padding-top: 34px; }
         .beside { grid-template-rows: minmax(0, 1fr); }
         .beside .list { height: 100%; overflow-y: auto; padding-bottom: 12px; scrollbar-width: thin; scrollbar-color: var(--stor-border-strong) transparent; }
         aside { max-height: calc(100% - 12px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--stor-border-strong) transparent; }

@@ -92,6 +92,28 @@ export function buildActivityLedger(
     return groups;
 }
 
+/** The ledger with an entry that is still being typed, in the place it will be saved to. Totals leave it out. */
+export function withActivityDraft(months: ActivityMonthGroup[], draft: ActivityEntryRow, today: string): ActivityMonthGroup[] {
+    if (months.some((group) => group.days.some((day) => day.entries.some((entry) => entry.id === draft.id)))) return months;
+    const date = draft.logged_at.slice(0, 10);
+    const month = date.slice(0, 7);
+    const place = <T>(list: T[], before: (item: T) => boolean, item: T): T[] => {
+        const index = list.findIndex(before);
+        return list.toSpliced(index < 0 ? list.length : index, 0, item);
+    };
+    const found = months.find((group) => group.month === month);
+    const group = found ?? { month, title: monthTitle(month), summary: null, days: [] };
+    const day = group.days.find((item) => item.date === date)
+        ?? { date, isToday: date === today, steps: 0, stepsTarget: 0, exerciseMinutes: 0, workoutSessions: 0, activeCalories: 0, entries: [] };
+    const filled = { ...day, entries: place(day.entries, (entry) => entry.logged_at.trim() > draft.logged_at, draft) };
+    // Today heads the ledger whatever else is there; the other days run back from the newest.
+    const days = group.days.includes(day)
+        ? group.days.map((item) => (item === day ? filled : item))
+        : place(group.days, (item) => !item.isToday && item.date < date, filled);
+    const next = { ...group, days };
+    return found ? months.map((item) => (item === found ? next : item)) : place(months, (item) => item.month < month, next);
+}
+
 /** Concise month summary line shown beside the sticky serif month title. */
 export function activityMonthCaption(summary: ActivityMonthSummary | null, compact = false): string {
     if (!summary || summary.activeDays <= 0) return '';

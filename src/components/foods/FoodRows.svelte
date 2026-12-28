@@ -66,7 +66,7 @@
         {#each foods as food (food.id)}
             {@const usual = libraryPortion(food)}
             {@const values = calculateNutritionForQuantity(food, per100 ? 100 : usual.grams)}
-            <tr class:selected={food.id === selected} onclick={() => onSelect(food)}>
+            <tr class:selected={food.id === selected} data-panel-origin={food.id} data-motion-trigger onclick={() => onSelect(food)}>
                 <th scope="row"><button type="button" class="name" aria-current={food.id === selected ? "true" : undefined} onkeydown={step}>{food.name}{#if food.brand}{" "}<span>{food.brand}</span>{/if}</button><small>{usual.text}{#if food.uses > 0}, eaten {food.uses}×{/if}</small></th>
                 <td class="portion">{per100 ? "100 g" : usual.text}</td>
                 <td class="num calories">{grams(values.calories)}{" "}<i>kcal</i></td>

@@ -79,7 +79,7 @@
                     <span class="n k">{row.day ? about(row) + kcal(row.day.calories) : ""}</span>
                 </div>
             {:else}
-                <div class="g band" data-day={row.date}>
+                <div class="g band" data-day={row.date} data-panel-origin="today">
                     <div class="bl"><b>Today</b><span>{weekdayDate(row.date)}</span></div>
                     {#if row.day}
                         <span class="n k">{about(row)}{kcal(row.day.calories)}</span>
@@ -163,6 +163,10 @@
     .weigh { position: relative; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--stor-health-body); }
     .weigh:hover { background: color-mix(in srgb, var(--stor-health-body) 12%, transparent); }
     .weigh.wide { grid-column: 8 / 10; justify-self: end; margin-right: -10px; }
+
+    /* With the weigh-in panel open beside it, the band keeps the day, its food and nothing that lines up with rows below. */
+    .band:global([data-stor-joined]) { --log-columns: 92px 58px minmax(0, 1fr) 0 72px 70px 0 0 0 0; }
+    .band:global([data-stor-joined]) :is(.bar, .weigh) { display: none; }
 
     .toggle { position: absolute; inset: 0; border-radius: inherit; }
     :is(.toggle, .add, .weigh):focus-visible { outline: 2px solid var(--stor-focus); outline-offset: -2px; }

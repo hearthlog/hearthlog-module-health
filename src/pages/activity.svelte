@@ -53,7 +53,7 @@
         type ActivityIntensity,
         type ActivityKind,
     } from "../activities/logic.js";
-    import { activityEntryDetail, activityMonthCaption, buildActivityLedger } from "../activities/ledger-rows.js";
+    import { activityEntryDetail, activityMonthCaption, buildActivityLedger, withActivityDraft } from "../activities/ledger-rows.js";
     import {
         ACTIVITY_BATCH_DAYS,
         joinActivityRanges,
@@ -132,7 +132,43 @@
     });
 
     const todayTarget = $derived(Number(data.glance?.goal?.steps_target ?? 0));
-    const months = $derived(range ? buildActivityLedger(range, today, todayTarget) : []);
+    const ledger = $derived(range ? buildActivityLedger(range, today, todayTarget) : []);
+
+    // A new activity has its row from the start and the side panel grows from it. Phones have a sheet.
+    const desktop = new MediaQuery("min-width: 1024px");
+    let newEntryId = $state("");
+    /** Set while a saved activity's own row is still being read, so its place does not close up. */
+    let landing = $state(false);
+    const adding = $derived(desktop.current && entryDrawerOpen && !editingEntryId);
+    /** The last whole date: the field is empty or in year 2 for a moment while a date is typed. */
+    let typedAt = "";
+    const wholeAt = $derived.by(() => {
+        if (entryDraft.loggedAt >= "1900") typedAt = entryDraft.loggedAt;
+        return typedAt;
+    });
+    const draftRow = $derived.by<ActivityEntryRow | null>(() => {
+        if (!(adding || (landing && desktop.current)) || !wholeAt) return null;
+        return {
+            id: newEntryId,
+            name: entryDraft.name.trim(),
+            kind: entryDraft.kind,
+            amount: Number(entryDraft.amount ?? 0),
+            unit: entryDraft.unit.trim(),
+            duration_minutes: Number(entryDraft.durationMinutes ?? 0),
+            intensity: entryDraft.intensity,
+            logged_at: wholeAt,
+            active_calories: caloriePreview.activeCalories,
+            effective_active_calories: caloriePreview.activeCalories,
+            notes: entryDraft.notes.trim(),
+            source: "",
+        } as ActivityEntryRow;
+    });
+    const months = $derived(draftRow ? withActivityDraft(ledger, draftRow, today) : ledger);
+    const draftDay = $derived(adding ? draftRow?.logged_at.slice(0, 10) ?? "" : "");
+    // Days before the loaded ones come in with the row, so the ledger has no hole in it.
+    $effect(() => {
+        if (draftDay && range && draftDay < range.from) void untrack(() => extend(`${draftDay.slice(0, 7)}-01`));
+    });
 
     // ------------------------------------------------------------------ visible month tracking
 
@@ -235,6 +271,8 @@
     let goalErrors = $state<Record<string, string>>({});
 
     function openCreate(prefill?: Partial<ActivityEntryDraft>): void {
+        landing = false;
+        newEntryId = crypto.randomUUID();
         editingEntryId = null;
         const base = draftForKind(prefill?.kind ?? "workout", prefill?.loggedAt ?? defaultLoggedAt());
         entryDraft = { ...base, ...prefill };
@@ -323,10 +361,12 @@
                     id: crypto.randomUUID(),
                     type: "ACTIVITY_ENTRY_ADDED",
                     timestamp: Date.now(),
-                    payload: { id: crypto.randomUUID(), ...payload, source: "" },
+                    payload: { id: newEntryId, ...payload, source: "" },
                 };
                 await executeLocalCommand(addEvent);
                 notify.success("Activity saved");
+                landing = true;
+                setTimeout(() => (landing = false), 2000);
             }
             const targetDay = payload.loggedAt.slice(0, 10);
             closeEntryDrawer();
@@ -334,6 +374,7 @@
             void revealDay(targetDay);
         } catch (error) {
             console.error("Failed to save activity:", error);
+            newEntryId = crypto.randomUUID();
             notify.error("Could not save the activity");
         } finally {
             savingEntry = false;
@@ -504,7 +545,7 @@
         <div class="rows" bind:this={list}>
             {#if !range}
                 <div class="more"><DataPlaceholder rows={8} label="Loading activity" /></div>
-            {:else if range.days.length === 0 && complete}
+            {:else if range.days.length === 0 && complete && !draftRow}
                 <p class="stor-empty-inline">Type your steps or a workout above. Days and monthly averages line up here as you log them.</p>
             {:else}
                 {#each months as group (group.month)}
@@ -538,18 +579,19 @@
                                         {@const Icon = activityIcon(kind)}
                                         {@const measure = timelineMeasure(row)}
                                         {@const detail = activityEntryDetail(entry)}
-                                        <div class="entry-row">
+                                        {@const drafted = entry === draftRow}
+                                        <div class="entry-row" class:drafted data-panel-origin={entry.id} data-panel-draft={adding && entry.id === newEntryId ? day.date : undefined} aria-hidden={drafted || undefined}>
                                             <div class="cell-date" aria-hidden={entryIndex > 0 ? "true" : undefined}>
                                                 {#if entryIndex === 0}
                                                     <b>{Number(day.date.slice(8, 10))}</b>
                                                     <span>{weekdayFmt(day.date)}</span>
                                                 {/if}
                                             </div>
-                                            <span class="tile stor-tone-move" class:workout={kind !== "steps"} aria-hidden="true">
-                                                <Icon class="h-[18px] w-[18px]" />
+                                            <span class="tile stor-tone-move" class:workout={kind !== "steps"} class:open={drafted && !entry.name} aria-hidden="true">
+                                                {#if drafted && !entry.name}<IconPlus class="h-[18px] w-[18px]" />{:else}<Icon class="h-[18px] w-[18px]" />{/if}
                                             </span>
                                             <div class="cell-main">
-                                                <span class="name">{entry.name}</span>
+                                                <span class="name" class:blank={!entry.name}>{entry.name || (drafted ? "New activity" : "")}</span>
                                                 {#if detail}<span class="detail">{detail}</span>{/if}
                                             </div>
                                             <div class="cell-measure">
@@ -561,7 +603,7 @@
                                                 {/if}
                                             </div>
                                             <div class="cell-menu">
-                                                {#if !entry.source}
+                                                {#if !entry.source && !drafted}
                                                     <CommandOnly>
                                                         <DropdownMenu.Root>
                                                             <DropdownMenu.Trigger class="menu-trigger" aria-label={`Actions for ${entry.name}`}>
@@ -745,6 +787,9 @@
         color: #fff;
     }
     .tile.workout { background: color-mix(in srgb, var(--tone) 82%, var(--stor-ink)); }
+    .tile.open { background: none; box-shadow: inset 0 0 0 1.5px var(--stor-field-line); color: var(--stor-muted-text); }
+    .drafted { pointer-events: none; }
+    .entry-row .name.blank { font-weight: 500; color: var(--stor-faint-text); }
     .cell-main { display: flex; min-width: 0; flex-direction: column; }
     .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--stor-ink); }
     .detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--stor-muted-text); }
@@ -768,7 +813,8 @@
     .act-glance-stats dd { font-weight: 600; color: var(--stor-ink); }
 
     @media (min-width: 1024px) {
-        .rows { min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--stor-border-strong) transparent; }
+        /* The month's name covers the top of the list. */
+        .rows { min-height: 0; flex: 1; scroll-padding-top: 48px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--stor-border-strong) transparent; }
     }
     @media (max-width: 767px) {
         .rows { padding: 0 6px 110px; }
